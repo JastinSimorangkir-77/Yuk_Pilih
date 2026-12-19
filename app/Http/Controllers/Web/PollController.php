@@ -62,6 +62,10 @@ class PollController extends Controller
             ->groupBy('poll_id')
             ->pluck('total', 'poll_id');
 
+        $totalVotesAll = Vote::count();
+        $totalDivisions = \App\Models\Division::count();
+        $totalVoters = User::where('role', 'user')->count();
+
         return view('polls.index', [
             'polls' => $polls,
             'status' => $status,
@@ -72,7 +76,45 @@ class PollController extends Controller
                 'all' => $totalAll,
                 'ongoing' => $totalOngoing,
                 'ended' => $totalEnded,
+                'user_voted' => count($userVotedPollIds),
+                'total_votes_all' => $totalVotesAll,
+                'total_divisions' => $totalDivisions,
+                'total_voters' => $totalVoters,
             ],
+            'serverNow' => $now->toIso8601String(),
+        ]);
+    }
+
+    public function results(): View
+    {
+        /** @var User $user */
+        $user = Auth::guard('web')->user();
+        $now = now('Asia/Jakarta');
+
+        $polls = Poll::query()
+            ->with(['choices', 'votes', 'creator:id,name'])
+            ->orderByDesc('deadline')
+            ->get();
+
+        $userVotedPollIds = Vote::query()
+            ->where('user_id', $user->id)
+            ->pluck('poll_id')
+            ->all();
+
+        $items = $polls->map(function (Poll $poll) use ($user, $userVotedPollIds) {
+            $hasVoted = in_array($poll->id, $userVotedPollIds, true);
+            $canView = $this->resultService->canViewResults($user, $poll, $hasVoted);
+
+            return [
+                'poll' => $poll,
+                'has_voted' => $hasVoted,
+                'can_view' => $canView,
+                'calculated' => $canView ? $this->resultService->calculate($poll) : null,
+            ];
+        });
+
+        return view('polls.results', [
+            'items' => $items,
             'serverNow' => $now->toIso8601String(),
         ]);
     }

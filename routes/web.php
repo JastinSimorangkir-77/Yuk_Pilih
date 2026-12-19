@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Web\AdminController;
 use App\Http\Controllers\Web\AuthController;
 use App\Http\Controllers\Web\PollController;
 use Illuminate\Support\Facades\Route;
@@ -23,12 +24,22 @@ Route::middleware('auth:web')->group(function () {
 
     Route::middleware('force.password')->group(function () {
         Route::get('/polls', [PollController::class, 'index'])->name('polls.index');
+        Route::get('/results', [PollController::class, 'results'])->name('polls.results');
+
+        Route::get('/profile', [AuthController::class, 'showProfile'])->name('profile.show');
+        Route::post('/profile/password', [AuthController::class, 'updateProfilePassword'])->name('profile.password');
 
         Route::middleware('role:admin')->group(function () {
             Route::get('/polls/create', [PollController::class, 'create'])->name('polls.create');
             Route::post('/polls', [PollController::class, 'store'])->name('polls.store');
             Route::delete('/polls/{poll}', [PollController::class, 'destroy'])->name('polls.destroy');
             Route::get('/polls/{poll}/export-csv', [PollController::class, 'exportCsv'])->name('polls.export');
+
+            Route::get('/admin/users', [AdminController::class, 'users'])->name('admin.users');
+            Route::post('/admin/users', [AdminController::class, 'storeUser'])->name('admin.users.store');
+            Route::post('/admin/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('admin.users.reset');
+            Route::delete('/admin/users/{user}', [AdminController::class, 'destroyUser'])->name('admin.users.destroy');
+            Route::post('/admin/divisions', [AdminController::class, 'storeDivision'])->name('admin.divisions.store');
         });
 
         Route::get('/polls/{poll}', [PollController::class, 'show'])->name('polls.show');

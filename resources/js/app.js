@@ -4,7 +4,7 @@ import Alpine from 'alpinejs';
 window.Alpine = Alpine;
 
 /**
- * Reusable live countdown synced with server timestamp.
+ * Live countdown synced with server timestamp.
  */
 Alpine.data('serverCountdown', (deadlineIso, serverNowIso) => ({
     deadlineMs: new Date(deadlineIso).getTime(),
@@ -50,6 +50,51 @@ Alpine.data('serverCountdown', (deadlineIso, serverNowIso) => ({
             this.display = `${days}h ${pad(hours)}j ${pad(minutes)}m ${pad(seconds)}d`;
         } else {
             this.display = `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+        }
+    },
+}));
+
+/**
+ * Live WIB clock synchronized with server timestamp.
+ */
+Alpine.data('serverClock', (serverNowIso) => ({
+    offsetMs: new Date(serverNowIso).getTime() - Date.now(),
+    timeText: '',
+    dateText: '',
+    timer: null,
+
+    init() {
+        this.tick();
+        this.timer = setInterval(() => this.tick(), 1000);
+    },
+
+    destroy() {
+        if (this.timer) {
+            clearInterval(this.timer);
+        }
+    },
+
+    tick() {
+        const now = new Date(Date.now() + this.offsetMs);
+        try {
+            this.timeText = new Intl.DateTimeFormat('id-ID', {
+                timeZone: 'Asia/Jakarta',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: false,
+            }).format(now).replace(/\./g, ':') + ' WIB';
+
+            this.dateText = new Intl.DateTimeFormat('id-ID', {
+                timeZone: 'Asia/Jakarta',
+                weekday: 'short',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+            }).format(now);
+        } catch {
+            this.timeText = now.toTimeString().slice(0, 8) + ' WIB';
+            this.dateText = now.toLocaleDateString('id-ID');
         }
     },
 }));

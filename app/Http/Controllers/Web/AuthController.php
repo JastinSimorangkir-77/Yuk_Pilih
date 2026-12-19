@@ -101,4 +101,53 @@ class AuthController extends Controller
         return redirect()->route('polls.index')
             ->with('success', 'Kata sandi berhasil diperbarui. Akun Anda kini siap digunakan.');
     }
+
+    public function showProfile(): View
+    {
+        /** @var User $user */
+        $user = Auth::guard('web')->user();
+        $user->load('division');
+
+        $participatedCount = $user->votes()->count();
+
+        return view('auth.profile', [
+            'user' => $user,
+            'participatedCount' => $participatedCount,
+        ]);
+    }
+
+    public function updateProfilePassword(Request $request): RedirectResponse
+    {
+        /** @var User $user */
+        $user = Auth::guard('web')->user();
+
+        $validated = $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'string', 'confirmed', Password::min(6)],
+        ], [
+            'current_password.required' => 'Kata sandi saat ini wajib diisi.',
+            'new_password.required' => 'Kata sandi baru wajib diisi.',
+            'new_password.confirmed' => 'Konfirmasi kata sandi baru tidak cocok.',
+            'new_password.min' => 'Kata sandi baru minimal 6 karakter.',
+        ]);
+
+        if (! Hash::check($validated['current_password'], $user->password)) {
+            return back()->withErrors([
+                'current_password' => 'Kata sandi saat ini tidak sesuai.',
+            ]);
+        }
+
+        if (Hash::check($validated['new_password'], $user->password)) {
+            return back()->withErrors([
+                'new_password' => 'Kata sandi baru tidak boleh sama dengan kata sandi lama.',
+            ]);
+        }
+
+        $user->update([
+            'password' => Hash::make($validated['new_password']),
+            'is_default_password' => false,
+        ]);
+
+        return back()->with('success', 'Kata sandi Anda berhasil diperbarui.');
+    }
 }
