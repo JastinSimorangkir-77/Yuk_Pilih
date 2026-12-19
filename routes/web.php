@@ -1,0 +1,40 @@
+<?php
+
+use App\Http\Controllers\Web\AuthController;
+use App\Http\Controllers\Web\PollController;
+use Illuminate\Support\Facades\Route;
+
+Route::get('/', function () {
+    return auth('web')->check()
+        ? redirect()->route('polls.index')
+        : redirect()->route('login');
+});
+
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login'])->name('login.submit');
+});
+
+Route::middleware('auth:web')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+    Route::get('/password/force', [AuthController::class, 'showForcePassword'])->name('password.force');
+    Route::post('/password/force', [AuthController::class, 'updateForcePassword'])->name('password.force.update');
+
+    Route::middleware('force.password')->group(function () {
+        Route::get('/polls', [PollController::class, 'index'])->name('polls.index');
+
+        Route::middleware('role:admin')->group(function () {
+            Route::get('/polls/create', [PollController::class, 'create'])->name('polls.create');
+            Route::post('/polls', [PollController::class, 'store'])->name('polls.store');
+            Route::delete('/polls/{poll}', [PollController::class, 'destroy'])->name('polls.destroy');
+            Route::get('/polls/{poll}/export-csv', [PollController::class, 'exportCsv'])->name('polls.export');
+        });
+
+        Route::get('/polls/{poll}', [PollController::class, 'show'])->name('polls.show');
+
+        Route::middleware('role:user')->group(function () {
+            Route::post('/polls/{poll}/vote', [PollController::class, 'vote'])->name('polls.vote');
+        });
+    });
+});
