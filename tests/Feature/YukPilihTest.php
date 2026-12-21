@@ -239,12 +239,33 @@ class YukPilihTest extends TestCase
         $this->assertStringNotContainsString('pemilih_3', $serialized);
     }
 
-    public function test_login_page_does_not_expose_admin_accounts(): void
+    public function test_login_page_has_no_demo_picker_and_links_to_register(): void
     {
         $response = $this->get('/login')->assertOk();
-        $response->assertSee('pemilih_1');
+        $response->assertSee('Buat akun baru');
+        $response->assertDontSee('Akun pemilih uji coba');
         $response->assertDontSee('superadmin123');
         $response->assertDontSee('admin123');
+        $response->assertDontSee('pemilih_1');
+    }
+
+    public function test_new_user_can_register_as_voter(): void
+    {
+        $this->get('/register')->assertOk()->assertSee('Buat akun pemilih baru');
+
+        $response = $this->post('/register', [
+            'name' => 'Pemilih Baru Daftar',
+            'username' => 'daftar_baru1',
+            'password' => 'rahasia123',
+            'password_confirmation' => 'rahasia123',
+        ]);
+
+        $response->assertRedirect(route('polls.index'));
+
+        $created = User::where('username', 'daftar_baru1')->firstOrFail();
+        $this->assertEquals('user', $created->role);
+        $this->assertFalse($created->is_default_password);
+        $this->assertAuthenticatedAs($created, 'web');
     }
 
     public function test_csv_import_command_is_idempotent(): void

@@ -22,6 +22,47 @@ class AuthController extends Controller
         return view('auth.login');
     }
 
+    public function showRegister(): View|RedirectResponse
+    {
+        if (Auth::guard('web')->check()) {
+            return redirect()->route('polls.index');
+        }
+
+        return view('auth.register');
+    }
+
+    public function register(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'max:60', 'alpha_dash', 'unique:users,username'],
+            'password' => ['required', 'string', 'confirmed', Password::min(6)],
+        ], [
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'username.required' => 'Username wajib diisi.',
+            'username.alpha_dash' => 'Username hanya boleh berisi huruf, angka, tanda hubung (-), dan garis bawah (_).',
+            'username.unique' => 'Username sudah terdaftar. Silakan gunakan username lain.',
+            'password.required' => 'Kata sandi wajib diisi.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+            'password.min' => 'Kata sandi minimal 6 karakter.',
+        ]);
+
+        $user = User::create([
+            'name' => trim($validated['name']),
+            'username' => trim($validated['username']),
+            'password' => Hash::make($validated['password']),
+            'role' => 'user',
+            'division_id' => null,
+            'is_default_password' => false,
+        ]);
+
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+
+        return redirect()->route('polls.index')
+            ->with('success', 'Akun berhasil dibuat. Selamat datang, ' . $user->name . '.');
+    }
+
     public function login(Request $request): RedirectResponse
     {
         $credentials = $request->validate([
