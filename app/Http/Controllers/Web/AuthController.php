@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
@@ -51,6 +52,7 @@ class AuthController extends Controller
             'name' => trim($validated['name']),
             'username' => trim($validated['username']),
             'password' => Hash::make($validated['password']),
+            'password_encrypted' => Crypt::encryptString($validated['password']),
             'role' => 'user',
             'division_id' => null,
             'is_default_password' => false,
@@ -136,6 +138,7 @@ class AuthController extends Controller
 
         $user->update([
             'password' => Hash::make($validated['new_password']),
+            'password_encrypted' => Crypt::encryptString($validated['new_password']),
             'is_default_password' => false,
         ]);
 
@@ -186,6 +189,7 @@ class AuthController extends Controller
 
         $user->update([
             'password' => Hash::make($validated['new_password']),
+            'password_encrypted' => Crypt::encryptString($validated['new_password']),
             'is_default_password' => false,
         ]);
 

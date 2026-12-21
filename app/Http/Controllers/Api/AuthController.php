@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rules\Password;
 use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
@@ -106,6 +107,7 @@ class AuthController extends Controller
 
         $user->update([
             'password' => Hash::make($validated['new_password']),
+            'password_encrypted' => Crypt::encryptString($validated['new_password']),
             'is_default_password' => false,
         ]);
 

@@ -259,7 +259,7 @@ class PollController extends Controller
             ->with('success', "Jajak pendapat \"{$title}\" berhasil dihapus.");
     }
 
-    public function exportCsv(Poll $poll): StreamedResponse
+    public function exportWord(Poll $poll): StreamedResponse
     {
         /** @var User $actor */
         $actor = Auth::guard('web')->user();
@@ -268,97 +268,34 @@ class PollController extends Controller
         $calculated = $this->resultService->calculate($poll);
         $now = now('Asia/Jakarta');
         $reportCode = 'YP-' . str_pad((string) $poll->id, 4, '0', STR_PAD_LEFT) . '-' . $now->format('YmdHi');
-        $filename = 'Laporan-Hasil-' . Str::slug($poll->title) . '-' . $now->format('Ymd-His') . '.csv';
+        $filename = 'Laporan-Hasil-' . Str::slug($poll->title) . '-' . $now->format('Ymd-His') . '.doc';
 
         $leaders = collect($calculated['ranked_results'])
             ->where('is_leading', true)
             ->where('total_votes', '>', 0);
 
-        $outcomeSummary = 'Belum Ada Suara';
+        $outcomeSummary = 'Belum ada suara yang masuk';
         if ($leaders->isNotEmpty()) {
             $leaderLabels = $leaders->pluck('label')->implode(' & ');
-            $outcomeSummary = ($leaders->count() > 1 ? 'Seri: ' : '') . $leaderLabels . ' (' . $leaders->first()['total_votes'] . ' suara)';
+            $outcomeSummary = ($leaders->count() > 1 ? 'Seri antara ' : '')
+                . $leaderLabels
+                . ' (' . $leaders->first()['total_votes'] . ' suara • '
+                . number_format($leaders->first()['percentage'], 1) . '%)';
         }
 
-        return response()->streamDownload(function () use ($poll, $calculated, $now, $reportCode, $actor, $outcomeSummary) {
-            $out = fopen('php://output', 'w');
-            // UTF-8 BOM for proper Indonesian characters & Unicode block rendering in Excel
-            fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
+        $html = view('polls.report-word', [
+            'poll' => $poll,
+            'calculated' => $calculated,
+            'now' => $now,
+            'reportCode' => $reportCode,
+            'actor' => $actor,
+            'outcomeSummary' => $outcomeSummary,
+        ])->render();
 
-            $divider = ['============================================================'];
-
-            // Report Header
-            fputcsv($out, ['LAPORAN RESMI HASIL PEMUNGUTAN SUARA — YUK_PILIH']);
-            fputcsv($out, ['SMK Bina Mandiri Multimedia • Sistem Voting Anonim']);
-            fputcsv($out, $divider);
-            fputcsv($out, []);
-
-            // Section A: Poll Information
-            fputcsv($out, ['A. INFORMASI JAJAK PENDAPAT']);
-            fputcsv($out, ['Kode Laporan', $reportCode]);
-            fputcsv($out, ['Judul', $poll->title]);
-            fputcsv($out, ['Deskripsi', $poll->description ?: '-']);
-            fputcsv($out, ['Dibuat Oleh', $poll->creator->name ?? 'Administrator']);
-            fputcsv($out, ['Batas Waktu', $poll->deadline->copy()->setTimezone('Asia/Jakarta')->translatedFormat('d F Y, H:i') . ' WIB']);
-            fputcsv($out, ['Status Jajak Pendapat', $poll->isEnded() ? 'Selesai (Hasil Final)' : 'Sedang Berjalan (Hasil Sementara)']);
-            fputcsv($out, ['Waktu Cetak Laporan', $now->translatedFormat('d F Y, H:i:s') . ' WIB']);
-            fputcsv($out, ['Dicetak Oleh', $actor->name . ' (' . $actor->roleLabel() . ')']);
-            fputcsv($out, []);
-
-            // Section B: Participation Summary
-            fputcsv($out, ['B. RINGKASAN PARTISIPASI & HASIL']);
-            fputcsv($out, ['Indikator', 'Nilai', 'Keterangan']);
-            fputcsv($out, ['Total Suara Masuk', $calculated['total_votes'], 'Suara sah & anonim (1 akun = 1 suara)']);
-            fputcsv($out, ['Total Akun Terdaftar', $calculated['total_eligible_voters'], 'Seluruh pengguna aktif di sistem']);
-            fputcsv($out, ['Tingkat Partisipasi', number_format($calculated['participation_rate'], 1, '.', '') . '%', 'Rasio suara masuk terhadap total akun']);
-            fputcsv($out, ['Jumlah Opsi Pilihan', count($calculated['ranked_results']), 'Pilihan yang tersedia pada jajak pendapat']);
-            fputcsv($out, ['Hasil Teratas', $outcomeSummary, $poll->isEnded() ? 'Keputusan akhir pemungutan suara' : 'Posisi sementara hingga batas waktu']);
-            fputcsv($out, []);
-
-            // Section C: Detailed Ranked Voting Results
-            fputcsv($out, ['C. RINCIAN PEROLEHAN SUARA (BERDASARKAN PERINGKAT)']);
-            fputcsv($out, ['Peringkat', 'Opsi Pilihan', 'Jumlah Suara', 'Persentase (%)', 'Distribusi Visual', 'Status']);
-
-            foreach ($calculated['ranked_results'] as $row) {
-                $filled = (int) round(($row['percentage'] / 100) * 20);
-                $bar = str_repeat('█', $filled) . str_repeat('░', max(0, 20 - $filled));
-
-                fputcsv($out, [
-                    '#' . $row['rank'],
-                    $row['label'],
-                    $row['total_votes'],
-                    number_format($row['percentage'], 1, '.', '') . '%',
-                    $bar,
-                    $row['status'],
-                ]);
-            }
-
-            // Total Footer Row
-            fputcsv($out, [
-                '',
-                'TOTAL KESELURUHAN',
-                $calculated['total_votes'],
-                $calculated['total_votes'] > 0 ? '100.0%' : '0.0%',
-                '',
-                $poll->isEnded() ? 'FINAL' : 'SEMENTARA',
-            ]);
-            fputcsv($out, []);
-
-            // Section D: Audit & Integrity Statement
-            fputcsv($out, ['D. CATATAN INTEGRITAS & PENGESAHAN']);
-            fputcsv($out, ['Kerahasiaan Suara', 'Laporan ini bersifat anonim. Identitas pemilih dan pilihannya tidak pernah disimpan atau ditampilkan dalam laporan hasil.']);
-            fputcsv($out, ['Integritas Data', 'Setiap akun hanya diizinkan memberikan 1 suara per jajak pendapat dengan penguncian unik di tingkat basis data.']);
-            fputcsv($out, ['Referensi Waktu', 'Seluruh waktu mengacu pada zona waktu server Asia/Jakarta (WIB).']);
-            fputcsv($out, []);
-            fputcsv($out, ['Mengetahui,', '', '', 'Penanggung Jawab,', '']);
-            fputcsv($out, []);
-            fputcsv($out, []);
-            fputcsv($out, ['( ________________________ )', '', '', '( ' . $actor->name . ' )', '']);
-            fputcsv($out, ['Panitia / Pimpinan', '', '', $actor->roleLabel(), '']);
-
-            fclose($out);
+        return response()->streamDownload(function () use ($html) {
+            echo "\xEF\xBB\xBF" . $html;
         }, $filename, [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Type' => 'application/msword; charset=UTF-8',
         ]);
     }
 }

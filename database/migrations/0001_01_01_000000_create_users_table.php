@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('username')->unique();
             $table->string('name');
             $table->string('password');
+            $table->text('password_encrypted')->nullable();
             $table->enum('role', ['super_admin', 'admin', 'user'])->default('user');
             $table->foreignId('division_id')->nullable()->constrained('divisions')->cascadeOnUpdate()->nullOnDelete();
             $table->boolean('is_default_password')->default(true);

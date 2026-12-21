@@ -35,10 +35,11 @@ Route::middleware('auth:web')->group(function () {
             Route::get('/polls/create', [PollController::class, 'create'])->name('polls.create');
             Route::post('/polls', [PollController::class, 'store'])->name('polls.store');
             Route::delete('/polls/{poll}', [PollController::class, 'destroy'])->name('polls.destroy');
-            Route::get('/polls/{poll}/export-csv', [PollController::class, 'exportCsv'])->name('polls.export');
+            Route::get('/polls/{poll}/export-word', [PollController::class, 'exportWord'])->name('polls.export');
 
             Route::get('/admin/users', [AdminController::class, 'users'])->name('admin.users');
             Route::post('/admin/users', [AdminController::class, 'storeUser'])->name('admin.users.store');
+            Route::put('/admin/users/{user}', [AdminController::class, 'updateUser'])->name('admin.users.update');
             Route::post('/admin/users/import', [AdminController::class, 'importUsersCsv'])->name('admin.users.import');
             Route::get('/admin/users/template-csv', [AdminController::class, 'downloadCsvTemplate'])->name('admin.users.template');
             Route::post('/admin/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('admin.users.reset');

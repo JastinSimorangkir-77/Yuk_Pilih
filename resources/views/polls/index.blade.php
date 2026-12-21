@@ -19,7 +19,7 @@
             <h1 class="text-2xl font-bold tracking-tight text-[#111827]">Halo, {{ $user->name }}</h1>
             <p class="mt-1 text-sm text-[#4B5563]">
                 @if ($user->isAdmin())
-                    Kelola jajak pendapat, pantau jumlah suara masuk, dan unduh laporan hasil resmi dalam format CSV.
+                    Kelola jajak pendapat, pantau jumlah suara masuk, dan unduh laporan hasil resmi dalam format Word.
                 @else
                     Pilih opsi terbaik menurut Anda secara anonim. Setiap pengguna memiliki 1 hak suara per jajak pendapat.
                 @endif

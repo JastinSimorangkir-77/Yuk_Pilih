@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Notifications\Notifiable;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
@@ -17,6 +18,7 @@ class User extends Authenticatable implements JWTSubject
         'username',
         'name',
         'password',
+        'password_encrypted',
         'role',
         'division_id',
         'is_default_password',
@@ -24,8 +26,22 @@ class User extends Authenticatable implements JWTSubject
 
     protected $hidden = [
         'password',
+        'password_encrypted',
         'remember_token',
     ];
+
+    public function getRevealablePassword(): ?string
+    {
+        if (! $this->password_encrypted) {
+            return null;
+        }
+
+        try {
+            return Crypt::decryptString($this->password_encrypted);
+        } catch (\Throwable) {
+            return null;
+        }
+    }
 
     protected function casts(): array
     {

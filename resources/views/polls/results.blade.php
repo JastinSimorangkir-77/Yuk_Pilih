@@ -49,7 +49,7 @@
                     <div class="flex items-center gap-2 shrink-0">
                         @if ($user->isAdmin())
                             <a href="{{ route('polls.export', $poll->id) }}" class="px-3 py-1.5 rounded-lg text-xs font-medium text-[#374151] bg-white hover:bg-[#F3F4F6] border border-[#D1D5DB] transition-colors">
-                                Unduh CSV
+                                Unduh Word
                             </a>
                         @endif
                         <a href="{{ route('polls.show', $poll->id) }}" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] transition-colors">

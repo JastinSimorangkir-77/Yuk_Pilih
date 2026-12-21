@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -83,12 +84,61 @@ class AdminController extends Controller
             'division_id' => null,
             'role' => $validated['role'],
             'password' => Hash::make($validated['password']),
+            'password_encrypted' => Crypt::encryptString($validated['password']),
             'is_default_password' => true,
         ]);
 
         $label = $validated['role'] === 'admin' ? 'Admin' : 'Pemilih';
 
         return back()->with('success', "Akun {$label} \"{$validated['username']}\" berhasil ditambahkan (wajib ganti sandi saat login pertama).");
+    }
+
+    public function updateUser(Request $request, User $user): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = Auth::guard('web')->user();
+
+        if ($user->isSuperAdmin() && ! $actor->isSuperAdmin()) {
+            return back()->with('error', 'Anda tidak memiliki izin untuk mengubah akun Super Admin.');
+        }
+
+        if ($user->isAdmin() && ! $actor->isSuperAdmin()) {
+            return back()->with('error', 'Hanya Super Admin yang dapat mengubah akun Admin.');
+        }
+
+        $allowedRoles = $user->isSuperAdmin()
+            ? ['super_admin']
+            : ($actor->isSuperAdmin() ? ['user', 'admin'] : ['user']);
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:120'],
+            'username' => ['required', 'string', 'max:60', 'alpha_dash', Rule::unique('users', 'username')->ignore($user->id)],
+            'role' => ['required', Rule::in($allowedRoles)],
+            'password' => ['nullable', 'string', Password::min(6)],
+        ], [
+            'name.required' => 'Nama lengkap wajib diisi.',
+            'username.required' => 'Username wajib diisi.',
+            'username.alpha_dash' => 'Username hanya boleh berisi huruf, angka, tanda hubung, dan garis bawah.',
+            'username.unique' => 'Username sudah digunakan akun lain.',
+            'role.in' => 'Anda tidak memiliki izin untuk mengubah peran ke level tersebut.',
+            'password.min' => 'Kata sandi baru minimal 6 karakter.',
+        ]);
+
+        $updateData = [
+            'name' => trim($validated['name']),
+            'username' => trim($validated['username']),
+            'role' => $validated['role'],
+        ];
+
+        if (! empty($validated['password'])) {
+            $updateData['password'] = Hash::make($validated['password']);
+            $updateData['password_encrypted'] = Crypt::encryptString($validated['password']);
+            $updateData['is_default_password'] = false;
+        }
+
+        $user->update($updateData);
+
+        return back()->with('success', "Data akun \"{$user->username}\" berhasil diperbarui.");
     }
 
     public function resetUserPassword(User $user): RedirectResponse
@@ -106,6 +156,7 @@ class AdminController extends Controller
 
         $user->update([
             'password' => Hash::make('123456'),
+            'password_encrypted' => Crypt::encryptString('123456'),
             'is_default_password' => true,
         ]);
 
@@ -209,7 +260,6 @@ class AdminController extends Controller
             $password = $data['password'];
             $role = strtolower($data['role'] ?? 'user');
 
-            // Only super_admin may import admin accounts; never allow importing super_admin
             if ($role === 'admin' && $actor->isSuperAdmin()) {
                 $role = 'admin';
             } else {
@@ -230,13 +280,13 @@ class AdminController extends Controller
                     'division_id' => null,
                     'role' => $role,
                     'password' => Hash::make($password),
+                    'password_encrypted' => Crypt::encryptString($password),
                     'is_default_password' => true,
                 ]);
                 $created++;
                 continue;
             }
 
-            // Never downgrade super_admin or let non-super_admin touch admin accounts
             if ($existing->isSuperAdmin() || ($existing->isAdmin() && ! $actor->isSuperAdmin())) {
                 $skipped++;
                 continue;
