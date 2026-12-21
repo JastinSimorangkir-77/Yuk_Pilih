@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-    /**
-     * Run the migrations.
-     */
     public function up(): void
     {
         Schema::create('divisions', function (Blueprint $table) {
@@ -22,8 +19,8 @@ return new class extends Migration
             $table->string('username')->unique();
             $table->string('name');
             $table->string('password');
-            $table->enum('role', ['admin', 'user'])->default('user');
-            $table->foreignId('division_id')->constrained('divisions')->cascadeOnUpdate()->restrictOnDelete();
+            $table->enum('role', ['super_admin', 'admin', 'user'])->default('user');
+            $table->foreignId('division_id')->nullable()->constrained('divisions')->cascadeOnUpdate()->nullOnDelete();
             $table->boolean('is_default_password')->default(true);
             $table->rememberToken();
             $table->timestamps();
@@ -45,9 +42,6 @@ return new class extends Migration
         });
     }
 
-    /**
-     * Reverse the migrations.
-     */
     public function down(): void
     {
         Schema::dropIfExists('sessions');

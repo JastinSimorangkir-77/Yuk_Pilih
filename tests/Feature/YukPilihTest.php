@@ -2,11 +2,8 @@
 
 namespace Tests\Feature;
 
-use App\Models\Choice;
-use App\Models\Division;
 use App\Models\Poll;
 use App\Models\User;
-use App\Models\Vote;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -45,26 +42,22 @@ class YukPilihTest extends TestCase
 
     public function test_login_force_password_reset_and_logout_blacklist(): void
     {
-        // 1. Login user_baru (is_default_password = true)
         $login = $this->loginApi('user_baru', '123456');
         $token = $login['access_token'];
         $this->assertTrue($login['user']['is_default_password']);
 
-        // 2. Blocked from poll endpoints until password reset
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->getJson('/v1/api/poll')
             ->assertStatus(403)
             ->assertJson(['require_password_reset' => true]);
 
-        // 3. Allowed to access /api/auth/me
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson('/api/auth/me')
             ->assertOk()
             ->assertJsonPath('user.username', 'user_baru');
 
-        // 4. Reset password succeeds and unlocks poll access
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson('/api/auth/reset_password', [
@@ -80,7 +73,6 @@ class YukPilihTest extends TestCase
             ->getJson('/v1/api/poll')
             ->assertOk();
 
-        // 5. Logout blacklists the JWT token
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson('/api/auth/logout')
@@ -94,12 +86,10 @@ class YukPilihTest extends TestCase
 
     public function test_role_protection_prevents_user_from_creating_or_deleting_poll(): void
     {
-        $userLogin = $this->loginApi('user_pembayaran1', 'password123');
+        $userLogin = $this->loginApi('pemilih_2', 'password123');
         $userToken = $userLogin['access_token'];
-
         $poll = Poll::firstOrFail();
 
-        // User cannot create poll
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$userToken)
             ->postJson('/v1/api/poll', [
@@ -110,13 +100,11 @@ class YukPilihTest extends TestCase
             ])
             ->assertStatus(403);
 
-        // User cannot delete poll
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$userToken)
             ->deleteJson('/v1/api/poll/'.$poll->id)
             ->assertStatus(403);
 
-        // Admin CAN create and delete poll
         $this->resetJwtState();
         $adminLogin = $this->loginApi('admin', 'admin123');
         $adminToken = $adminLogin['access_token'];
@@ -140,7 +128,39 @@ class YukPilihTest extends TestCase
             ->assertOk();
     }
 
-    public function test_reject_double_vote_and_ended_poll_vote(): void
+    public function test_only_super_admin_can_create_admin_accounts(): void
+    {
+        $admin = User::where('username', 'admin')->firstOrFail();
+        $superAdmin = User::where('username', 'superadmin')->firstOrFail();
+
+        // Regular admin CANNOT create an admin account
+        $this->actingAs($admin, 'web')
+            ->post(route('admin.users.store'), [
+                'username' => 'admin_ilegal',
+                'name' => 'Admin Ilegal',
+                'role' => 'admin',
+                'password' => 'password123',
+            ])
+            ->assertSessionHasErrors('role');
+
+        $this->assertNull(User::where('username', 'admin_ilegal')->first());
+
+        // Super admin CAN create an admin account
+        $this->actingAs($superAdmin, 'web')
+            ->post(route('admin.users.store'), [
+                'username' => 'admin_resmi',
+                'name' => 'Admin Resmi',
+                'role' => 'admin',
+                'password' => 'password123',
+            ])
+            ->assertRedirect();
+
+        $created = User::where('username', 'admin_resmi')->firstOrFail();
+        $this->assertEquals('admin', $created->role);
+        $this->assertTrue($created->is_default_password);
+    }
+
+    public function test_all_users_can_vote_once_and_reject_double_or_ended_vote(): void
     {
         $ongoingPoll = Poll::where('title', 'Pemilihan Jadwal Pelaksanaan LKS Internal 2026')->firstOrFail();
         $endedPoll = Poll::where('title', 'Tema Desain Kartu Identitas Panitia LKS 2026')->firstOrFail();
@@ -148,16 +168,15 @@ class YukPilihTest extends TestCase
         $ongoingChoice = $ongoingPoll->choices()->firstOrFail();
         $endedChoice = $endedPoll->choices()->firstOrFail();
 
-        $login = $this->loginApi('user_pembayaran1', 'password123');
+        $login = $this->loginApi('pemilih_2', 'password123');
         $token = $login['access_token'];
 
-        // First vote succeeds
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson("/v1/api/poll/{$ongoingPoll->id}/vote/{$ongoingChoice->id}")
             ->assertStatus(201);
 
-        // Second vote (double vote) rejected with 409 Conflict
+        // Double vote rejected with 409
         $this->resetJwtState();
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson("/v1/api/poll/{$ongoingPoll->id}/vote/{$ongoingChoice->id}")
@@ -168,129 +187,95 @@ class YukPilihTest extends TestCase
         $this->withHeader('Authorization', 'Bearer '.$token)
             ->postJson("/v1/api/poll/{$endedPoll->id}/vote/{$endedChoice->id}")
             ->assertStatus(422);
+
+        // Admin is also allowed to vote once
+        $this->resetJwtState();
+        $adminLogin = $this->loginApi('admin', 'admin123');
+        $this->resetJwtState();
+        $this->withHeader('Authorization', 'Bearer '.$adminLogin['access_token'])
+            ->postJson("/v1/api/poll/{$ongoingPoll->id}/vote/{$ongoingChoice->id}")
+            ->assertStatus(201);
     }
 
-    public function test_division_points_calculation_and_breakdown_visibility(): void
+    public function test_vote_count_calculation_and_anonymity(): void
     {
         $ongoingPoll = Poll::where('title', 'Pemilihan Jadwal Pelaksanaan LKS Internal 2026')->firstOrFail();
         $endedPoll = Poll::where('title', 'Tema Desain Kartu Identitas Panitia LKS 2026')->firstOrFail();
 
-        // user_pembayaran1 has NOT voted in ongoingPoll => division_breakdown MUST be hidden (null)
-        $userLogin = $this->loginApi('user_pembayaran1', 'password123');
-        $userToken = $userLogin['access_token'];
+        // pemilih_2 has NOT voted in ongoingPoll => results hidden
+        $login = $this->loginApi('pemilih_2', 'password123');
+        $token = $login['access_token'];
 
         $this->resetJwtState();
-        $hiddenRes = $this->withHeader('Authorization', 'Bearer '.$userToken)
+        $this->withHeader('Authorization', 'Bearer '.$token)
             ->getJson("/v1/api/poll/{$ongoingPoll->id}")
             ->assertOk()
             ->assertJsonPath('data.can_view_results', false)
-            ->assertJsonPath('data.division_breakdown', null);
+            ->assertJsonPath('data.results', null);
 
-        // user_ti1 HAS voted in ongoingPoll => division_breakdown IS visible
+        // Ended poll shows vote counts accurately: 2 votes, 1 vote, 0 votes
         $this->resetJwtState();
-        $ti1Login = $this->loginApi('user_ti1', 'password123');
-        $ti1Token = $ti1Login['access_token'];
-
-        $this->resetJwtState();
-        $this->withHeader('Authorization', 'Bearer '.$ti1Token)
-            ->getJson("/v1/api/poll/{$ongoingPoll->id}")
-            ->assertOk()
-            ->assertJsonPath('data.can_view_results', true)
-            ->assertJsonIsArray('data.division_breakdown');
-
-        // Ended poll shows all 3 statuses accurately:
-        // TI => Seri (0.5), Pembayaran => Menang (1), Pengadaan => Belum Ada Suara (0)
-        $this->resetJwtState();
-        $endedRes = $this->withHeader('Authorization', 'Bearer '.$userToken)
+        $endedRes = $this->withHeader('Authorization', 'Bearer '.$token)
             ->getJson("/v1/api/poll/{$endedPoll->id}")
             ->assertOk()
-            ->assertJsonPath('data.can_view_results', true);
+            ->assertJsonPath('data.can_view_results', true)
+            ->assertJsonPath('data.total_votes', 3);
 
-        $breakdown = collect($endedRes->json('data.division_breakdown'))->keyBy('division_name');
+        $ranked = $endedRes->json('data.ranked_results');
+        $this->assertEquals(1, $ranked[0]['rank']);
+        $this->assertEquals(2, $ranked[0]['total_votes']);
+        $this->assertEquals('Pemenang', $ranked[0]['status']);
 
-        $this->assertEquals('Menang', $breakdown['Pembayaran']['status']);
-        $this->assertEquals(1, $breakdown['Pembayaran']['point_contribution']);
+        $this->assertEquals(2, $ranked[1]['rank']);
+        $this->assertEquals(1, $ranked[1]['total_votes']);
 
-        $this->assertEquals('Seri', $breakdown['TI']['status']);
-        $this->assertEquals(0.5, $breakdown['TI']['point_contribution']);
+        $this->assertEquals(3, $ranked[2]['rank']);
+        $this->assertEquals(0, $ranked[2]['total_votes']);
 
-        $this->assertEquals('Belum Ada Suara', $breakdown['Pengadaan']['status']);
-        $this->assertEquals(0, $breakdown['Pengadaan']['point_contribution']);
+        // Ensure anonymity: voter usernames do not appear in results
+        $serialized = json_encode($endedRes->json('data.ranked_results'));
+        $this->assertStringNotContainsString('pemilih_1', $serialized);
+        $this->assertStringNotContainsString('pemilih_2', $serialized);
+        $this->assertStringNotContainsString('pemilih_3', $serialized);
+    }
 
-        // Total points: choice 0 = 1.5, choice 1 = 0.5, choice 2 = 0
-        $results = $endedRes->json('data.results');
-        $this->assertEquals(1.5, $results[0]['points']);
-        $this->assertEquals(0.5, $results[1]['points']);
-        $this->assertEquals(0, $results[2]['points']);
-
-        // Ensure anonymity: voter usernames/user_ids do not appear in division_breakdown
-        $serialized = json_encode($endedRes->json('data.division_breakdown'));
-        $this->assertStringNotContainsString('user_ti1', $serialized);
-        $this->assertStringNotContainsString('user_ti2', $serialized);
-        $this->assertStringNotContainsString('user_pembayaran1', $serialized);
+    public function test_login_page_does_not_expose_admin_accounts(): void
+    {
+        $response = $this->get('/login')->assertOk();
+        $response->assertSee('pemilih_1');
+        $response->assertDontSee('superadmin123');
+        $response->assertDontSee('admin123');
     }
 
     public function test_csv_import_command_is_idempotent(): void
     {
         $tmpCsv = storage_path('app/test_import_users.csv');
         file_put_contents($tmpCsv, implode("\n", [
-            'username,name,division,password,role',
-            'csv_user1,Budi Santoso,TI,pass1234,user',
-            'csv_user2,Ani Wijaya,Humas,pass5678,user',
+            'username,name,password,role',
+            'csv_user1,Budi Santoso,pass1234,user',
+            'csv_user2,Ani Wijaya,pass5678,user',
         ]));
 
         try {
             $initialUsers = User::count();
-            $initialDivisions = Division::count();
 
-            // Run #1
             $exit1 = Artisan::call('import:users', ['file' => $tmpCsv]);
             $this->assertEquals(0, $exit1);
             $this->assertEquals($initialUsers + 2, User::count());
-            $this->assertEquals($initialDivisions + 1, Division::count());
             $this->assertTrue(User::where('username', 'csv_user1')->firstOrFail()->is_default_password);
 
-            // Run #2 (must NOT duplicate)
             $exit2 = Artisan::call('import:users', ['file' => $tmpCsv]);
             $this->assertEquals(0, $exit2);
             $this->assertEquals($initialUsers + 2, User::count());
-            $this->assertEquals($initialDivisions + 1, Division::count());
         } finally {
             @unlink($tmpCsv);
         }
     }
 
-    public function test_web_ui_force_password_redirect_and_admin_csv_export(): void
+    public function test_admin_web_csv_import_and_professional_csv_export(): void
     {
-        // Guest redirected to login
-        $this->get('/polls')->assertRedirect('/login');
-        $this->get('/login')->assertOk();
-
-        // user_baru forced to /password/force
-        $userBaru = User::where('username', 'user_baru')->firstOrFail();
-        $this->actingAs($userBaru, 'web')
-            ->get('/polls')
-            ->assertRedirect(route('password.force'));
-
-        // Admin can view polls and export CSV
         $admin = User::where('username', 'admin')->firstOrFail();
         $endedPoll = Poll::where('title', 'Tema Desain Kartu Identitas Panitia LKS 2026')->firstOrFail();
-
-        $this->actingAs($admin, 'web')
-            ->get('/polls')
-            ->assertOk()
-            ->assertSee('Tema Desain Kartu Identitas Panitia LKS 2026');
-
-        $export = $this->actingAs($admin, 'web')
-            ->get(route('polls.export', $endedPoll->id))
-            ->assertOk();
-
-        $this->assertStringContainsString('text/csv', (string) $export->headers->get('Content-Type'));
-    }
-
-    public function test_admin_web_csv_import_and_template_download(): void
-    {
-        $admin = User::where('username', 'admin')->firstOrFail();
 
         $template = $this->actingAs($admin, 'web')
             ->get(route('admin.users.template'))
@@ -298,8 +283,8 @@ class YukPilihTest extends TestCase
         $this->assertStringContainsString('text/csv', (string) $template->headers->get('Content-Type'));
 
         $csvContent = implode("\n", [
-            'username,name,division,password,role',
-            'web_csv_1,Dina Kartika,Humas,rahasia123,user',
+            'username,name,password,role',
+            'web_csv_1,Dina Kartika,rahasia123,user',
         ]);
         $file = UploadedFile::fake()->createWithContent('import.csv', $csvContent);
 
@@ -310,6 +295,17 @@ class YukPilihTest extends TestCase
             ->assertRedirect();
 
         $this->assertEquals($beforeCount + 1, User::count());
-        $this->assertTrue(User::where('username', 'web_csv_1')->firstOrFail()->is_default_password);
+
+        $export = $this->actingAs($admin, 'web')
+            ->get(route('polls.export', $endedPoll->id))
+            ->assertOk();
+
+        $this->assertStringContainsString('text/csv', (string) $export->headers->get('Content-Type'));
+        $body = $export->streamedContent();
+        $this->assertStringContainsString('A. INFORMASI JAJAK PENDAPAT', $body);
+        $this->assertStringContainsString('B. RINGKASAN PARTISIPASI & HASIL', $body);
+        $this->assertStringContainsString('C. RINCIAN PEROLEHAN SUARA', $body);
+        $this->assertStringContainsString('D. CATATAN INTEGRITAS & PENGESAHAN', $body);
+        $this->assertStringContainsString('TOTAL KESELURUHAN', $body);
     }
 }

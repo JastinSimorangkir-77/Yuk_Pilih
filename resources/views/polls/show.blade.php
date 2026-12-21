@@ -8,7 +8,7 @@
     $isEnded = $poll->isEnded();
     $deadlineIso = $poll->deadline->copy()->setTimezone('Asia/Jakarta')->toIso8601String();
     $deadlineLabel = $poll->deadline->copy()->setTimezone('Asia/Jakarta')->translatedFormat('d M Y, H:i') . ' WIB';
-    $canVote = ! $user->isAdmin() && ! $isEnded && ! $hasVoted;
+    $canVote = ! $isEnded && ! $hasVoted;
 @endphp
 
 <div
@@ -19,7 +19,7 @@
         confirmVoteOpen: false,
         confirmDeleteOpen: false,
         submittingVote: false,
-        breakdownOpen: true,
+        tableOpen: true,
         openVoteModal() {
             if (!this.selectedChoiceId) return;
             this.confirmVoteOpen = true;
@@ -50,7 +50,7 @@
                         <polyline points="7 10 12 15 17 10"/>
                         <line x1="12" y1="15" x2="12" y2="3"/>
                     </svg>
-                    <span>Ekspor CSV</span>
+                    <span>Unduh Laporan CSV</span>
                 </a>
                 <button
                     type="button"
@@ -117,12 +117,12 @@
         </div>
     </div>
 
-    {{-- Voting Panel (User who hasn't voted & poll ongoing) --}}
+    {{-- Voting Panel (Anyone who hasn't voted & poll ongoing) --}}
     @if ($canVote)
         <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-sm p-6 sm:p-7 mb-6">
             <h2 class="text-base font-semibold text-[#111827]">Pilih salah satu opsi di bawah</h2>
             <p class="mt-1 text-sm text-[#4B5563]">
-                Suara dikirim secara anonim atas nama divisi <strong class="font-medium text-[#111827]">{{ $user->division->name ?? '-' }}</strong> dan tidak dapat diubah setelah dikonfirmasi.
+                Suara dikirim secara anonim (1 akun = 1 suara) dan tidak dapat diubah setelah dikonfirmasi.
             </p>
 
             <div class="mt-5 space-y-2.5">
@@ -169,7 +169,7 @@
                 <polyline points="22 4 12 14.01 9 11.01"/>
             </svg>
             <p class="text-sm font-medium text-[#115E59]">
-                Anda sudah memberikan suara pada jajak pendapat ini. Berikut adalah rekap sementara/akhir per divisi.
+                Anda sudah memberikan suara pada jajak pendapat ini. Berikut adalah rekap perolehan suara saat ini.
             </p>
         </div>
     @endif
@@ -177,11 +177,7 @@
     {{-- Results Section --}}
     @if ($canViewResults && $calculated)
         @php
-            $leaders = collect($calculated['results'])->where('is_leading', true)->where('points', '>', 0)->values();
-            $totalEligibleMembers = collect($calculated['division_breakdown'])->sum('total_members');
-            $participationPct = $totalEligibleMembers > 0
-                ? min(100, round(($calculated['total_votes'] / $totalEligibleMembers) * 100, 1))
-                : 0;
+            $leaders = collect($calculated['ranked_results'])->where('is_leading', true)->where('total_votes', '>', 0)->values();
         @endphp
 
         @if ($isEnded && $leaders->isNotEmpty())
@@ -195,9 +191,9 @@
                     </p>
                 </div>
                 <div class="sm:text-right shrink-0 tabular-nums">
-                    <span class="block text-xs text-[#6B7280]">Perolehan poin</span>
+                    <span class="block text-xs text-[#6B7280]">Perolehan suara</span>
                     <span class="text-xl font-bold text-[#0F766E]">
-                        {{ rtrim(rtrim(number_format($leaders->first()['points'], 2, '.', ''), '0'), '.') }} poin
+                        {{ $leaders->first()['total_votes'] }} suara ({{ number_format($leaders->first()['percentage'], 1) }}%)
                     </span>
                 </div>
             </div>
@@ -207,88 +203,74 @@
         <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-sm p-6 sm:p-7 mb-6">
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-5">
                 <div>
-                    <h2 class="text-base font-semibold text-[#111827]">Perbandingan total poin akhir</h2>
+                    <h2 class="text-base font-semibold text-[#111827]">Perolehan suara saat ini</h2>
                     <p class="mt-0.5 text-xs text-[#6B7280]">
-                        Dihitung dari akumulasi poin tiap divisi (maksimal 1 poin per divisi).
+                        Dihitung langsung dari total suara sah yang masuk secara anonim.
                     </p>
                 </div>
                 <div class="text-xs text-[#4B5563] tabular-nums">
                     <span class="font-semibold text-[#111827]">{{ $calculated['total_votes'] }}</span> suara masuk
                     <span class="mx-1.5 text-[#D1D5DB]">•</span>
-                    <span class="font-semibold text-[#111827]">{{ rtrim(rtrim(number_format($calculated['total_points_allocated'], 2, '.', ''), '0'), '.') }}/{{ $calculated['total_divisions'] }}</span> poin divisi teralokasi
+                    <span class="font-semibold text-[#111827]">{{ $calculated['participation_rate'] }}%</span> partisipasi
                 </div>
             </div>
 
             <div class="space-y-4">
-                @foreach ($calculated['results'] as $row)
-                    @php
-                        $barWidth = $calculated['total_divisions'] > 0
-                            ? min(100, round(($row['points'] / $calculated['total_divisions']) * 100, 1))
-                            : 0;
-                        $pointFormatted = rtrim(rtrim(number_format($row['points'], 2, '.', ''), '0'), '.');
-                        if ($pointFormatted === '') $pointFormatted = '0';
-                    @endphp
+                @foreach ($calculated['ranked_results'] as $row)
                     <div>
                         <div class="flex items-baseline justify-between gap-3 mb-1.5">
                             <div class="flex items-center gap-2 min-w-0">
+                                <span class="text-xs font-semibold tabular-nums text-[#6B7280] w-6 shrink-0">#{{ $row['rank'] }}</span>
                                 <span class="text-sm font-medium text-[#111827] truncate">{{ $row['label'] }}</span>
-                                @if ($row['is_leading'] && $row['points'] > 0)
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 shrink-0">
-                                        Unggul
+                                @if ($row['is_leading'] && $row['total_votes'] > 0)
+                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium {{ $row['is_tie'] ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' }} shrink-0">
+                                        {{ $row['status'] }}
                                     </span>
                                 @endif
                             </div>
                             <div class="text-right shrink-0 tabular-nums">
-                                <span class="text-sm font-semibold text-[#111827]">{{ $pointFormatted }} poin</span>
-                                <span class="text-xs text-[#6B7280] ml-1.5">({{ $row['total_votes'] }} suara)</span>
+                                <span class="text-sm font-semibold text-[#111827]">{{ $row['total_votes'] }} suara</span>
+                                <span class="text-xs text-[#6B7280] ml-1.5">({{ number_format($row['percentage'], 1) }}%)</span>
                             </div>
                         </div>
                         <div class="w-full h-3 rounded-full bg-[#F3F4F6] overflow-hidden">
                             <div
-                                class="h-full rounded-full transition-all duration-500 {{ ($row['is_leading'] && $row['points'] > 0) ? 'bg-[#0F766E]' : 'bg-[#94A3B8]' }}"
-                                style="width: {{ $barWidth }}%"
+                                class="h-full rounded-full transition-all duration-500 {{ ($row['is_leading'] && $row['total_votes'] > 0) ? 'bg-[#0F766E]' : 'bg-[#94A3B8]' }}"
+                                style="width: {{ $row['percentage'] }}%"
                             ></div>
                         </div>
                     </div>
                 @endforeach
             </div>
 
-            {{-- Participation Pills & Overall Bar --}}
+            {{-- Participation Progress --}}
             <div class="mt-6 pt-5 border-t border-[#E5E7EB]">
                 <div class="flex items-center justify-between text-xs mb-2">
-                    <span class="font-medium text-[#6B7280]">Tingkat partisipasi per divisi</span>
+                    <span class="font-medium text-[#6B7280]">Tingkat partisipasi pemilih</span>
                     <span class="tabular-nums text-[#374151] font-medium">
-                        Total: {{ $calculated['total_votes'] }}/{{ $totalEligibleMembers }} pemilih ({{ $participationPct }}%)
+                        {{ $calculated['total_votes'] }}/{{ $calculated['total_eligible_voters'] }} akun ({{ $calculated['participation_rate'] }}%)
                     </span>
                 </div>
-                <div class="w-full h-2 rounded-full bg-[#F3F4F6] overflow-hidden mb-3">
-                    <div class="h-full rounded-full bg-[#0F766E]/80 transition-all duration-500" style="width: {{ $participationPct }}%"></div>
-                </div>
-                <div class="flex flex-wrap gap-2">
-                    @foreach ($calculated['division_breakdown'] as $div)
-                        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium tabular-nums bg-[#F9FAFB] text-[#374151] border border-[#E5E7EB]">
-                            <span class="w-1.5 h-1.5 rounded-full {{ $div['total_votes'] > 0 ? 'bg-[#0F766E]' : 'bg-[#9CA3AF]' }}"></span>
-                            {{ $div['participation_label'] }}
-                        </span>
-                    @endforeach
+                <div class="w-full h-2 rounded-full bg-[#F3F4F6] overflow-hidden">
+                    <div class="h-full rounded-full bg-[#0F766E]/80 transition-all duration-500" style="width: {{ $calculated['participation_rate'] }}%"></div>
                 </div>
             </div>
         </div>
 
-        {{-- Division Breakdown Accordion --}}
+        {{-- Ranked Table --}}
         <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-sm overflow-hidden">
             <button
                 type="button"
-                @click="breakdownOpen = !breakdownOpen"
+                @click="tableOpen = !tableOpen"
                 class="w-full px-6 py-4 flex items-center justify-between text-left hover:bg-[#F9FAFB] transition-colors cursor-pointer"
             >
                 <div>
-                    <h2 class="text-base font-semibold text-[#111827]">Rincian suara per divisi</h2>
-                    <p class="text-xs text-[#6B7280] mt-0.5">Ringkasan agregat tanpa menampilkan identitas pemilih</p>
+                    <h2 class="text-base font-semibold text-[#111827]">Tabel rekapitulasi suara</h2>
+                    <p class="text-xs text-[#6B7280] mt-0.5">Diurutkan dari perolehan suara terbanyak tanpa identitas pemilih</p>
                 </div>
                 <svg
                     class="w-5 h-5 text-[#6B7280] transition-transform duration-200"
-                    :class="breakdownOpen ? 'rotate-180' : ''"
+                    :class="tableOpen ? 'rotate-180' : ''"
                     viewBox="0 0 24 24"
                     fill="none"
                     stroke="currentColor"
@@ -300,66 +282,48 @@
                 </svg>
             </button>
 
-            <div x-show="breakdownOpen" x-transition.opacity.duration.200ms class="border-t border-[#E5E7EB] overflow-x-auto">
+            <div x-show="tableOpen" x-transition.opacity.duration.200ms class="border-t border-[#E5E7EB] overflow-x-auto">
                 <table class="w-full text-sm text-left">
                     <thead class="bg-[#F9FAFB] border-b border-[#E5E7EB] text-xs font-semibold text-[#4B5563]">
                         <tr>
-                            <th class="px-5 py-3">Divisi</th>
-                            <th class="px-5 py-3">Rincian suara per pilihan</th>
-                            <th class="px-5 py-3">Status</th>
-                            <th class="px-5 py-3 text-right">Kontribusi poin</th>
+                            <th class="px-5 py-3 w-20">Peringkat</th>
+                            <th class="px-5 py-3">Opsi pilihan</th>
+                            <th class="px-5 py-3 text-right">Jumlah suara</th>
+                            <th class="px-5 py-3 text-right">Persentase</th>
+                            <th class="px-5 py-3 text-center">Status</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[#E5E7EB]">
-                        @foreach ($calculated['division_breakdown'] as $div)
-                            @php
-                                $badgeClasses = match ($div['status']) {
-                                    'Menang' => 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200',
-                                    'Seri' => 'bg-amber-50 text-amber-800 ring-1 ring-amber-200',
-                                    default => 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
-                                };
-                                $contribFormatted = rtrim(rtrim(number_format($div['point_contribution'], 2, '.', ''), '0'), '.');
-                                if ($contribFormatted === '') $contribFormatted = '0';
-                            @endphp
+                        @foreach ($calculated['ranked_results'] as $row)
                             <tr class="hover:bg-[#F9FAFB]/60 transition-colors">
-                                <td class="px-5 py-4 align-top">
-                                    <span class="font-semibold text-[#111827] block">{{ $div['division_name'] }}</span>
-                                    <span class="text-xs text-[#6B7280] tabular-nums">{{ $div['total_votes'] }}/{{ $div['total_members'] }} anggota memilih</span>
-                                </td>
-                                <td class="px-5 py-4 align-top">
-                                    <div class="space-y-1.5">
-                                        @foreach ($div['choices'] as $c)
-                                            <div class="flex items-center justify-between gap-4 text-xs">
-                                                <span class="{{ $c['is_winner'] ? 'font-semibold text-[#111827]' : 'text-[#4B5563]' }}">
-                                                    {{ $c['label'] }}
-                                                </span>
-                                                <span class="tabular-nums shrink-0 {{ $c['is_winner'] ? 'font-semibold text-[#0F766E]' : 'text-[#6B7280]' }}">
-                                                    {{ $c['votes'] }} suara
-                                                    @if ($c['points'] > 0)
-                                                        <span class="text-[#9CA3AF]">•</span> +{{ rtrim(rtrim(number_format($c['points'], 2, '.', ''), '0'), '.') }}
-                                                    @endif
-                                                </span>
-                                            </div>
-                                        @endforeach
-                                    </div>
-                                </td>
-                                <td class="px-5 py-4 align-top">
-                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium whitespace-nowrap {{ $badgeClasses }}">
-                                        {{ $div['status'] }}
-                                    </span>
-                                </td>
-                                <td class="px-5 py-4 align-top text-right tabular-nums">
-                                    <span class="font-semibold text-[#111827]">{{ $contribFormatted }}</span>
-                                    <span class="text-xs text-[#6B7280]">poin{{ $div['status'] === 'Seri' ? ' / opsi seri' : '' }}</span>
+                                <td class="px-5 py-3.5 tabular-nums font-semibold text-[#4B5563]">#{{ $row['rank'] }}</td>
+                                <td class="px-5 py-3.5 font-medium text-[#111827]">{{ $row['label'] }}</td>
+                                <td class="px-5 py-3.5 text-right tabular-nums font-semibold text-[#111827]">{{ $row['total_votes'] }}</td>
+                                <td class="px-5 py-3.5 text-right tabular-nums text-[#4B5563]">{{ number_format($row['percentage'], 1) }}%</td>
+                                <td class="px-5 py-3.5 text-center">
+                                    @if ($row['is_leading'] && $row['total_votes'] > 0)
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $row['is_tie'] ? 'bg-amber-50 text-amber-800 ring-1 ring-amber-200' : 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200' }}">
+                                            {{ $row['status'] }}
+                                        </span>
+                                    @else
+                                        <span class="text-xs text-[#9CA3AF]">—</span>
+                                    @endif
                                 </td>
                             </tr>
                         @endforeach
                     </tbody>
+                    <tfoot class="bg-[#F9FAFB] border-t border-[#E5E7EB] text-xs font-semibold text-[#111827]">
+                        <tr>
+                            <td class="px-5 py-3" colspan="2">Total suara sah</td>
+                            <td class="px-5 py-3 text-right tabular-nums">{{ $calculated['total_votes'] }}</td>
+                            <td class="px-5 py-3 text-right tabular-nums">{{ $calculated['total_votes'] > 0 ? '100.0%' : '0.0%' }}</td>
+                            <td class="px-5 py-3 text-center text-[#6B7280]">{{ $isEnded ? 'Final' : 'Sementara' }}</td>
+                        </tr>
+                    </tfoot>
                 </table>
             </div>
         </div>
     @else
-        {{-- Results Hidden Notice --}}
         <div class="bg-white border border-[#E5E7EB] rounded-xl p-8 text-center">
             <div class="w-11 h-11 rounded-full bg-[#F3F4F6] text-[#6B7280] flex items-center justify-center mx-auto mb-3">
                 <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -369,7 +333,7 @@
             </div>
             <h3 class="text-sm font-semibold text-[#111827]">Hasil sementara masih disembunyikan</h3>
             <p class="mt-1 text-sm text-[#6B7280] max-w-md mx-auto">
-                Demi menjaga objektivitas pemungutan suara, rincian poin per divisi akan terbuka setelah Anda memberikan suara atau setelah batas waktu berakhir.
+                Demi menjaga objektivitas pemungutan suara, perolehan suara akan terbuka setelah Anda memberikan suara atau setelah batas waktu berakhir.
             </p>
         </div>
     @endif
@@ -387,9 +351,7 @@
                 class="bg-white rounded-xl border border-[#E5E7EB] shadow-lg max-w-md w-full p-6"
             >
                 <h3 class="text-lg font-bold text-[#111827]">Konfirmasi pilihan Anda</h3>
-                <p class="mt-2 text-sm text-[#4B5563]">
-                    Anda akan memilih opsi berikut:
-                </p>
+                <p class="mt-2 text-sm text-[#4B5563]">Anda akan memilih opsi berikut:</p>
                 <div class="mt-3 p-3.5 rounded-lg bg-[#F0FDFA] border border-[#CCFBF1] text-sm font-semibold text-[#115E59]" x-text="selectedChoiceLabel"></div>
                 <p class="mt-3 text-xs leading-relaxed text-[#6B7280]">
                     Suara bersifat anonim dan tidak dapat diubah setelah dikirim. Pastikan pilihan Anda sudah tepat.

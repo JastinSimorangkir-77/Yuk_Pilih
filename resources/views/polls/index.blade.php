@@ -12,19 +12,16 @@
     <div class="bg-white border border-[#E5E7EB] rounded-2xl shadow-xs p-6 sm:p-7 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
             <div class="flex flex-wrap items-center gap-2 mb-1.5">
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F0FDFA] text-[#0F766E] ring-1 ring-[#CCFBF1]">
-                    Divisi {{ $user->division->name ?? '-' }}
-                </span>
-                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-700 ring-1 ring-slate-200">
-                    {{ $user->isAdmin() ? 'Administrator' : 'Pemilih Terdaftar' }}
+                <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium {{ $user->isSuperAdmin() ? 'bg-slate-900 text-white' : ($user->isAdmin() ? 'bg-[#F0FDFA] text-[#0F766E] ring-1 ring-[#CCFBF1]' : 'bg-slate-100 text-slate-700 ring-1 ring-slate-200') }}">
+                    {{ $user->roleLabel() }}
                 </span>
             </div>
             <h1 class="text-2xl font-bold tracking-tight text-[#111827]">Halo, {{ $user->name }}</h1>
             <p class="mt-1 text-sm text-[#4B5563]">
                 @if ($user->isAdmin())
-                    Kelola jajak pendapat, pantau partisipasi tiap divisi, dan ekspor laporan hasil resmi.
+                    Kelola jajak pendapat, pantau jumlah suara masuk, dan unduh laporan hasil resmi dalam format CSV.
                 @else
-                    Berikan suara Anda secara anonim pada jajak pendapat aktif. Setiap divisi bernilai maksimal 1 poin.
+                    Pilih opsi terbaik menurut Anda secara anonim. Setiap pengguna memiliki 1 hak suara per jajak pendapat.
                 @endif
             </p>
         </div>
@@ -54,7 +51,7 @@
         <div class="bg-white border border-[#E5E7EB] rounded-xl p-4 sm:p-5 shadow-xs">
             <span class="block text-xs font-medium text-[#6B7280]">Total Jajak Pendapat</span>
             <span class="mt-2 block text-2xl font-bold tracking-tight text-[#111827] tabular-nums">{{ $stats['all'] }}</span>
-            <span class="mt-1 block text-xs text-[#6B7280]">{{ $stats['total_divisions'] }} divisi terdaftar</span>
+            <span class="mt-1 block text-xs text-[#6B7280]">{{ $stats['total_accounts'] }} akun terdaftar</span>
         </div>
 
         <div class="bg-white border border-[#E5E7EB] rounded-xl p-4 sm:p-5 shadow-xs">
@@ -63,20 +60,20 @@
                 Sedang Berjalan
             </span>
             <span class="mt-2 block text-2xl font-bold tracking-tight text-[#0F766E] tabular-nums">{{ $stats['ongoing'] }}</span>
-            <span class="mt-1 block text-xs text-[#6B7280]">Menunggu suara masuk</span>
+            <span class="mt-1 block text-xs text-[#6B7280]">Terbuka untuk voting</span>
         </div>
 
         <div class="bg-white border border-[#E5E7EB] rounded-xl p-4 sm:p-5 shadow-xs">
             <span class="block text-xs font-medium text-[#6B7280]">Sudah Selesai</span>
             <span class="mt-2 block text-2xl font-bold tracking-tight text-[#111827] tabular-nums">{{ $stats['ended'] }}</span>
-            <span class="mt-1 block text-xs text-[#6B7280]">Hasil akhir terbuka</span>
+            <span class="mt-1 block text-xs text-[#6B7280]">Hasil akhir tersedia</span>
         </div>
 
         <div class="bg-white border border-[#E5E7EB] rounded-xl p-4 sm:p-5 shadow-xs">
             @if ($user->isAdmin())
                 <span class="block text-xs font-medium text-[#6B7280]">Total Suara Masuk</span>
                 <span class="mt-2 block text-2xl font-bold tracking-tight text-[#111827] tabular-nums">{{ $stats['total_votes_all'] }}</span>
-                <span class="mt-1 block text-xs text-[#6B7280]">Dari {{ $stats['total_voters'] }} pemilih aktif</span>
+                <span class="mt-1 block text-xs text-[#6B7280]">Akumulasi semua poll</span>
             @else
                 <span class="block text-xs font-medium text-[#6B7280]">Partisipasi Anda</span>
                 <span class="mt-2 block text-2xl font-bold tracking-tight text-[#111827] tabular-nums">{{ $stats['user_voted'] }}/{{ $stats['all'] }}</span>
@@ -184,7 +181,7 @@
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F0FDFA] text-[#0F766E] ring-1 ring-[#99F6E4]">
                                         Sudah memilih
                                     </span>
-                                @elseif (! $isEnded && ! $user->isAdmin())
+                                @elseif (! $isEnded)
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 ring-1 ring-amber-200">
                                         Belum memilih
                                     </span>
@@ -238,8 +235,8 @@
                                 <span class="text-xs text-[#6B7280] font-medium">Hasil akhir tersedia</span>
                             @endif
 
-                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {{ (! $isEnded && ! $hasVoted && ! $user->isAdmin()) ? 'bg-[#0F766E] text-white group-hover:bg-[#115E59]' : 'bg-[#F0FDFA] text-[#0F766E] group-hover:bg-[#CCFBF1]' }}">
-                                <span>{{ (! $isEnded && ! $hasVoted && ! $user->isAdmin()) ? 'Beri suara' : 'Lihat detail' }}</span>
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors {{ (! $isEnded && ! $hasVoted) ? 'bg-[#0F766E] text-white group-hover:bg-[#115E59]' : 'bg-[#F0FDFA] text-[#0F766E] group-hover:bg-[#CCFBF1]' }}">
+                                <span>{{ (! $isEnded && ! $hasVoted) ? 'Beri suara' : 'Lihat detail' }}</span>
                                 <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                                     <polyline points="9 18 15 12 9 6"/>
                                 </svg>
@@ -250,24 +247,5 @@
             @endforeach
         </div>
     @endif
-
-    {{-- Scoring Explainer --}}
-    <div class="mt-8 bg-white border border-[#E5E7EB] rounded-xl p-5 sm:p-6">
-        <h3 class="text-sm font-semibold text-[#111827] mb-3">Aturan Perhitungan Poin per Divisi</h3>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-            <div class="flex items-start gap-2.5">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 shrink-0">Menang</span>
-                <p class="text-[#4B5563] leading-relaxed">Jika satu pilihan meraih suara terbanyak dalam satu divisi, pilihan tersebut memperoleh <strong class="text-[#111827]">1 poin penuh</strong>.</p>
-            </div>
-            <div class="flex items-start gap-2.5">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-amber-50 text-amber-800 ring-1 ring-amber-200 shrink-0">Seri</span>
-                <p class="text-[#4B5563] leading-relaxed">Jika lebih dari satu pilihan seri di posisi tertinggi, 1 poin <strong class="text-[#111827]">dibagi rata</strong> antar pilihan seri (misal 0.5 poin).</p>
-            </div>
-            <div class="flex items-start gap-2.5">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full font-medium bg-slate-100 text-slate-600 ring-1 ring-slate-200 shrink-0">Kosong</span>
-                <p class="text-[#4B5563] leading-relaxed">Jika belum ada anggota divisi yang memilih, status tercatat <strong class="text-[#111827]">Belum Ada Suara</strong> dengan kontribusi 0 poin.</p>
-            </div>
-        </div>
-    </div>
 </div>
 @endsection

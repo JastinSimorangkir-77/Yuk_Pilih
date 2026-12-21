@@ -12,9 +12,7 @@ Route::middleware(['auth:api', 'force.password'])->group(function () {
         Route::delete('poll/{poll_id}', [PollController::class, 'destroy'])->whereNumber('poll_id')->name('v1.api.poll.destroy');
     });
 
-    Route::middleware(['role:user'])->group(function () {
-        Route::post('poll/{poll_id}/vote/{choice_id}', [PollController::class, 'vote'])
-            ->whereNumber(['poll_id', 'choice_id'])
-            ->name('v1.api.poll.vote');
-    });
+    Route::post('poll/{poll_id}/vote/{choice_id}', [PollController::class, 'vote'])
+        ->whereNumber(['poll_id', 'choice_id'])
+        ->name('v1.api.poll.vote');
 });

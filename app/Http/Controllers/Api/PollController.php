@@ -160,7 +160,7 @@ class PollController extends Controller
                     'poll_id' => $poll->id,
                     'choice_id' => $choice->id,
                     'user_id' => $user->id,
-                    'division_id' => $user->division_id,
+                    'division_id' => null,
                     'created_at' => now('Asia/Jakarta'),
                 ]);
             });

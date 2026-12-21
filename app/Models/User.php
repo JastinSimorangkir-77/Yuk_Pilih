@@ -50,9 +50,23 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(Vote::class);
     }
 
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === 'super_admin';
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return in_array($this->role, ['super_admin', 'admin'], true);
+    }
+
+    public function roleLabel(): string
+    {
+        return match ($this->role) {
+            'super_admin' => 'Super Admin',
+            'admin' => 'Admin',
+            default => 'Pemilih',
+        };
     }
 
     public function getJWTIdentifier(): mixed
@@ -67,7 +81,6 @@ class User extends Authenticatable implements JWTSubject
     {
         return [
             'role' => $this->role,
-            'division_id' => $this->division_id,
         ];
     }
 }

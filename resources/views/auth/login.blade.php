@@ -22,10 +22,10 @@
 
             <div>
                 <h1 class="text-3xl font-bold tracking-tight text-[#111827] leading-tight">
-                    Pemungutan suara internal yang adil, anonim, dan terukur.
+                    Pemungutan suara yang adil, anonim, dan transparan.
                 </h1>
                 <p class="mt-3 text-[15px] leading-relaxed text-[#4B5563]">
-                    Dirancang khusus untuk pengambilan keputusan antar divisi dengan sistem bobot setara 1 poin per divisi dan sinkronisasi waktu server WIB.
+                    Setiap pemilih memiliki satu hak suara yang dihitung langsung berdasarkan jumlah suara sah, dengan sinkronisasi waktu server WIB.
                 </p>
             </div>
 
@@ -39,22 +39,21 @@
                     </span>
                     <div>
                         <h3 class="text-sm font-semibold text-[#111827]">Anonimitas terjaga</h3>
-                        <p class="text-xs text-[#6B7280] leading-relaxed">Hasil jajak pendapat hanya menampilkan agregat suara per divisi tanpa pernah membocorkan pilihan individu.</p>
+                        <p class="text-xs text-[#6B7280] leading-relaxed">Hasil jajak pendapat hanya menampilkan total suara per pilihan tanpa pernah membocorkan siapa memilih apa.</p>
                     </div>
                 </div>
 
                 <div class="flex items-start gap-3">
                     <span class="w-8 h-8 rounded-lg bg-[#F0FDFA] text-[#0F766E] border border-[#CCFBF1] flex items-center justify-center shrink-0 mt-0.5">
                         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 3v18"/>
-                            <path d="M5 8h14"/>
-                            <path d="M5 8l-2 6h4l-2-6z"/>
-                            <path d="M19 8l-2 6h4l-2-6z"/>
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+                            <circle cx="8.5" cy="7" r="4"/>
+                            <polyline points="17 11 19 13 23 9"/>
                         </svg>
                     </span>
                     <div>
-                        <h3 class="text-sm font-semibold text-[#111827]">Bobot setara 1 poin per divisi</h3>
-                        <p class="text-xs text-[#6B7280] leading-relaxed">Menang mendapat 1 poin penuh, seri dibagi rata antar opsi teratas, dan divisi tanpa suara menyumbang 0 poin.</p>
+                        <h3 class="text-sm font-semibold text-[#111827]">Satu akun, satu suara</h3>
+                        <p class="text-xs text-[#6B7280] leading-relaxed">Semua pengguna terdaftar dapat memberikan suara. Sistem mencegah pemilihan ganda di tingkat basis data.</p>
                     </div>
                 </div>
 
@@ -101,8 +100,8 @@
 
             <div class="bg-white border border-[#E5E7EB] rounded-2xl shadow-sm p-6 sm:p-8">
                 <div class="mb-6 hidden lg:block">
-                    <h2 class="text-xl font-bold tracking-tight text-[#111827]">Masuk ke akun Anda</h2>
-                    <p class="mt-1 text-sm text-[#4B5563]">Gunakan username dan kata sandi yang terdaftar.</p>
+                    <h2 class="text-xl font-bold tracking-tight text-[#111827]">Masuk sebagai pemilih</h2>
+                    <p class="mt-1 text-sm text-[#4B5563]">Gunakan username dan kata sandi akun Anda.</p>
                 </div>
 
                 <form method="POST" action="{{ route('login.submit') }}" @submit="submitting = true" class="space-y-4">
@@ -118,7 +117,7 @@
                             autocomplete="username"
                             autofocus
                             required
-                            placeholder="Contoh: admin atau user_ti1"
+                            placeholder="Contoh: pemilih_1"
                             class="w-full px-3.5 py-2.5 text-sm rounded-lg border bg-white text-[#111827] placeholder-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E] transition-colors {{ $errors->has('username') ? 'border-red-400' : 'border-[#D1D5DB]' }}"
                         >
                         @error('username')
@@ -181,14 +180,14 @@
                     </button>
                 </form>
 
-                {{-- Subtle Collapsible Demo Accounts Helper --}}
+                {{-- Demo helper ONLY shows regular voter accounts (no admin/superadmin exposed) --}}
                 <div class="mt-5 pt-4 border-t border-[#F3F4F6]">
                     <button
                         type="button"
                         @click="showDemo = !showDemo"
                         class="w-full flex items-center justify-between text-xs font-medium text-[#6B7280] hover:text-[#111827] transition-colors cursor-pointer"
                     >
-                        <span>Akun pengujian bawaan (klik untuk isi cepat)</span>
+                        <span>Akun pemilih uji coba (klik untuk isi cepat)</span>
                         <svg class="w-3.5 h-3.5 transition-transform" :class="showDemo ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                             <polyline points="6 9 12 15 18 9"/>
                         </svg>
@@ -197,12 +196,10 @@
                     <div x-show="showDemo" x-cloak class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
                         @php
                             $demos = [
-                                ['u' => 'admin', 'p' => 'admin123', 'label' => 'Admin (TI)'],
-                                ['u' => 'user_pembayaran1', 'p' => 'password123', 'label' => 'Pembayaran'],
-                                ['u' => 'user_pengadaan1', 'p' => 'password123', 'label' => 'Pengadaan'],
-                                ['u' => 'user_ti1', 'p' => 'password123', 'label' => 'TI 1'],
-                                ['u' => 'user_ti2', 'p' => 'password123', 'label' => 'TI 2'],
-                                ['u' => 'user_baru', 'p' => '123456', 'label' => 'User Baru (Wajib Ganti)'],
+                                ['u' => 'pemilih_1', 'p' => 'password123', 'label' => 'Raka Pratama'],
+                                ['u' => 'pemilih_2', 'p' => 'password123', 'label' => 'Nadia Kusuma'],
+                                ['u' => 'pemilih_3', 'p' => 'password123', 'label' => 'Bima Saputra'],
+                                ['u' => 'user_baru', 'p' => '123456', 'label' => 'Pemilih Baru (Wajib Ganti)'],
                             ];
                         @endphp
                         @foreach ($demos as $demo)

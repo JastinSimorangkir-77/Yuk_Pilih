@@ -10,7 +10,6 @@
     </div>
 
     <div class="grid grid-cols-1 gap-6">
-        {{-- Account Info --}}
         <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-xs p-6">
             <h2 class="text-base font-semibold text-[#111827] mb-4">Informasi Akun</h2>
             <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
@@ -23,12 +22,8 @@
                     <dd class="mt-0.5 font-medium text-[#111827]">{{ '@' . $user->username }}</dd>
                 </div>
                 <div>
-                    <dt class="text-xs text-[#6B7280]">Divisi</dt>
-                    <dd class="mt-0.5 font-medium text-[#111827]">{{ $user->division->name ?? '-' }}</dd>
-                </div>
-                <div>
                     <dt class="text-xs text-[#6B7280]">Peran</dt>
-                    <dd class="mt-0.5 font-medium text-[#111827]">{{ $user->isAdmin() ? 'Administrator' : 'Pemilih Terdaftar' }}</dd>
+                    <dd class="mt-0.5 font-medium text-[#111827]">{{ $user->roleLabel() }}</dd>
                 </div>
                 <div>
                     <dt class="text-xs text-[#6B7280]">Partisipasi jajak pendapat</dt>
@@ -37,7 +32,6 @@
             </dl>
         </div>
 
-        {{-- Change Password Form --}}
         <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-xs p-6">
             <h2 class="text-base font-semibold text-[#111827] mb-1">Ubah Kata Sandi</h2>
             <p class="text-xs text-[#6B7280] mb-5">Gunakan kata sandi yang unik minimal 6 karakter.</p>

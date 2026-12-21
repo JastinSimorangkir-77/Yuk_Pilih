@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Choice;
-use App\Models\Division;
 use App\Models\Poll;
 use App\Models\User;
 use App\Models\Vote;
@@ -14,17 +13,19 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
-        $divisionTI = Division::firstOrCreate(['name' => 'TI']);
-        $divisionPembayaran = Division::firstOrCreate(['name' => 'Pembayaran']);
-        $divisionPengadaan = Division::firstOrCreate(['name' => 'Pengadaan']);
-
         $usersData = [
+            [
+                'username' => 'superadmin',
+                'name' => 'Super Administrator',
+                'password' => 'superadmin123',
+                'role' => 'super_admin',
+                'is_default_password' => false,
+            ],
             [
                 'username' => 'admin',
                 'name' => 'Administrator Sistem',
                 'password' => 'admin123',
                 'role' => 'admin',
-                'division_id' => $divisionTI->id,
                 'is_default_password' => false,
             ],
             [
@@ -32,39 +33,34 @@ class DatabaseSeeder extends Seeder
                 'name' => 'Pengguna Baru',
                 'password' => '123456',
                 'role' => 'user',
-                'division_id' => $divisionPembayaran->id,
                 'is_default_password' => true,
             ],
             [
-                'username' => 'user_pembayaran1',
-                'name' => 'Staf Pembayaran 1',
+                'username' => 'pemilih_1',
+                'name' => 'Raka Pratama',
                 'password' => 'password123',
                 'role' => 'user',
-                'division_id' => $divisionPembayaran->id,
                 'is_default_password' => false,
             ],
             [
-                'username' => 'user_pengadaan1',
-                'name' => 'Staf Pengadaan 1',
+                'username' => 'pemilih_2',
+                'name' => 'Nadia Kusuma',
                 'password' => 'password123',
                 'role' => 'user',
-                'division_id' => $divisionPengadaan->id,
                 'is_default_password' => false,
             ],
             [
-                'username' => 'user_ti1',
-                'name' => 'Staf TI 1',
+                'username' => 'pemilih_3',
+                'name' => 'Bima Saputra',
                 'password' => 'password123',
                 'role' => 'user',
-                'division_id' => $divisionTI->id,
                 'is_default_password' => false,
             ],
             [
-                'username' => 'user_ti2',
-                'name' => 'Staf TI 2',
+                'username' => 'pemilih_4',
+                'name' => 'Siti Rahmawati',
                 'password' => 'password123',
                 'role' => 'user',
-                'division_id' => $divisionTI->id,
                 'is_default_password' => false,
             ],
         ];
@@ -77,7 +73,7 @@ class DatabaseSeeder extends Seeder
                     'name' => $data['name'],
                     'password' => Hash::make($data['password']),
                     'role' => $data['role'],
-                    'division_id' => $data['division_id'],
+                    'division_id' => null,
                     'is_default_password' => $data['is_default_password'],
                 ]
             );
@@ -87,7 +83,7 @@ class DatabaseSeeder extends Seeder
         $ongoingPoll = Poll::firstOrCreate(
             ['title' => 'Pemilihan Jadwal Pelaksanaan LKS Internal 2026'],
             [
-                'description' => 'Tentukan jadwal paling sesuai untuk pelaksanaan LKS Internal SMK Bina Mandiri Multimedia 2026. Setiap divisi memiliki bobot maksimal 1 poin.',
+                'description' => 'Tentukan jadwal paling sesuai untuk pelaksanaan LKS Internal SMK Bina Mandiri Multimedia 2026. Setiap pemilih memiliki 1 hak suara anonim.',
                 'deadline' => now('Asia/Jakarta')->addDays(3)->setTime(17, 0, 0),
                 'created_by' => $users['admin']->id,
             ]
@@ -109,21 +105,21 @@ class DatabaseSeeder extends Seeder
 
         Vote::firstOrCreate(
             [
-                'user_id' => $users['user_ti1']->id,
+                'user_id' => $users['pemilih_1']->id,
                 'poll_id' => $ongoingPoll->id,
             ],
             [
                 'choice_id' => $createdOngoingChoices[0]->id,
-                'division_id' => $users['user_ti1']->division_id,
+                'division_id' => null,
                 'created_at' => now('Asia/Jakarta')->subHours(2),
             ]
         );
 
-        // Sample Poll 2: Sudah Selesai (Menang, Seri, Belum Ada Suara)
+        // Sample Poll 2: Sudah Selesai
         $endedPoll = Poll::firstOrCreate(
             ['title' => 'Tema Desain Kartu Identitas Panitia LKS 2026'],
             [
-                'description' => 'Jajak pendapat resmi penentuan konsep visual kartu identitas panitia. Hasil ini memperlihatkan contoh kasus Seri (TI), Menang (Pembayaran), dan Belum Ada Suara (Pengadaan).',
+                'description' => 'Jajak pendapat resmi penentuan konsep visual kartu identitas panitia LKS Internal 2026.',
                 'deadline' => now('Asia/Jakarta')->subDays(2)->setTime(17, 0, 0),
                 'created_by' => $users['admin']->id,
             ]
@@ -143,44 +139,41 @@ class DatabaseSeeder extends Seeder
             ]);
         }
 
-        // TI: Seri (user_ti1 -> pilihan 1, user_ti2 -> pilihan 2 => masing-masing 0.5 poin)
+        // 2 votes for Choice 0, 1 vote for Choice 1, 0 votes for Choice 2
         Vote::firstOrCreate(
             [
-                'user_id' => $users['user_ti1']->id,
+                'user_id' => $users['pemilih_1']->id,
                 'poll_id' => $endedPoll->id,
             ],
             [
                 'choice_id' => $createdEndedChoices[0]->id,
-                'division_id' => $users['user_ti1']->division_id,
+                'division_id' => null,
                 'created_at' => now('Asia/Jakarta')->subDays(3),
             ]
         );
 
         Vote::firstOrCreate(
             [
-                'user_id' => $users['user_ti2']->id,
-                'poll_id' => $endedPoll->id,
-            ],
-            [
-                'choice_id' => $createdEndedChoices[1]->id,
-                'division_id' => $users['user_ti2']->division_id,
-                'created_at' => now('Asia/Jakarta')->subDays(3)->addMinutes(15),
-            ]
-        );
-
-        // Pembayaran: Menang (user_pembayaran1 -> pilihan 1 => 1 poin)
-        Vote::firstOrCreate(
-            [
-                'user_id' => $users['user_pembayaran1']->id,
+                'user_id' => $users['pemilih_2']->id,
                 'poll_id' => $endedPoll->id,
             ],
             [
                 'choice_id' => $createdEndedChoices[0]->id,
-                'division_id' => $users['user_pembayaran1']->division_id,
-                'created_at' => now('Asia/Jakarta')->subDays(3)->addHour(),
+                'division_id' => null,
+                'created_at' => now('Asia/Jakarta')->subDays(3)->addMinutes(15),
             ]
         );
 
-        // Pengadaan: sengaja tidak ada suara => status "Belum Ada Suara" (0 poin)
+        Vote::firstOrCreate(
+            [
+                'user_id' => $users['pemilih_3']->id,
+                'poll_id' => $endedPoll->id,
+            ],
+            [
+                'choice_id' => $createdEndedChoices[1]->id,
+                'division_id' => null,
+                'created_at' => now('Asia/Jakarta')->subDays(3)->addHour(),
+            ]
+        );
     }
 }

@@ -13,7 +13,7 @@ return new class extends Migration
             $table->foreignId('poll_id')->constrained('polls')->cascadeOnDelete();
             $table->foreignId('choice_id')->constrained('choices')->cascadeOnDelete();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->foreignId('division_id')->constrained('divisions')->restrictOnDelete();
+            $table->foreignId('division_id')->nullable()->constrained('divisions')->nullOnDelete();
             $table->timestamp('created_at')->useCurrent();
 
             $table->unique(['user_id', 'poll_id'], 'votes_user_poll_unique');

@@ -1,5 +1,5 @@
-username,name,division,password,role
-user_ti3,Raka Pratama,TI,password123,user
-user_pembayaran2,Nadia Kusuma,Pembayaran,password123,user
-user_pengadaan2,Bima Saputra,Pengadaan,password123,user
-user_humas1,Siti Rahmawati,Humas,password123,user
+username,name,password,role
+pemilih_5,Andi Wijaya,password123,user
+pemilih_6,Dewi Lestari,password123,user
+pemilih_7,Fajar Nugroho,password123,user
+pemilih_8,Rina Maharani,password123,user

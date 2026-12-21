@@ -41,13 +41,9 @@ Route::middleware('auth:web')->group(function () {
             Route::get('/admin/users/template-csv', [AdminController::class, 'downloadCsvTemplate'])->name('admin.users.template');
             Route::post('/admin/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('admin.users.reset');
             Route::delete('/admin/users/{user}', [AdminController::class, 'destroyUser'])->name('admin.users.destroy');
-            Route::post('/admin/divisions', [AdminController::class, 'storeDivision'])->name('admin.divisions.store');
         });
 
         Route::get('/polls/{poll}', [PollController::class, 'show'])->name('polls.show');
-
-        Route::middleware('role:user')->group(function () {
-            Route::post('/polls/{poll}/vote', [PollController::class, 'vote'])->name('polls.vote');
-        });
+        Route::post('/polls/{poll}/vote', [PollController::class, 'vote'])->name('polls.vote');
     });
 });

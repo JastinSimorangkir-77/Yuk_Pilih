@@ -63,8 +63,7 @@ class PollController extends Controller
             ->pluck('total', 'poll_id');
 
         $totalVotesAll = Vote::count();
-        $totalDivisions = \App\Models\Division::count();
-        $totalVoters = User::where('role', 'user')->count();
+        $totalAccounts = User::count();
 
         return view('polls.index', [
             'polls' => $polls,
@@ -78,8 +77,7 @@ class PollController extends Controller
                 'ended' => $totalEnded,
                 'user_voted' => count($userVotedPollIds),
                 'total_votes_all' => $totalVotesAll,
-                'total_divisions' => $totalDivisions,
-                'total_voters' => $totalVoters,
+                'total_accounts' => $totalAccounts,
             ],
             'serverNow' => $now->toIso8601String(),
         ]);
@@ -131,7 +129,6 @@ class PollController extends Controller
         /** @var User $user */
         $user = Auth::guard('web')->user();
 
-        // Filter out empty choice strings before validation
         $rawChoices = $request->input('choices', []);
         if (is_array($rawChoices)) {
             $cleaned = array_values(array_filter(array_map(fn ($v) => trim((string) $v), $rawChoices), fn ($v) => $v !== ''));
@@ -236,7 +233,7 @@ class PollController extends Controller
                     'poll_id' => $poll->id,
                     'choice_id' => $choice->id,
                     'user_id' => $user->id,
-                    'division_id' => $user->division_id,
+                    'division_id' => null,
                     'created_at' => now('Asia/Jakarta'),
                 ]);
             });
@@ -264,58 +261,100 @@ class PollController extends Controller
 
     public function exportCsv(Poll $poll): StreamedResponse
     {
-        $poll->load(['choices', 'votes']);
-        $calculated = $this->resultService->calculate($poll);
-        $exportedAt = now('Asia/Jakarta')->format('Y-m-d H:i:s') . ' WIB';
-        $filename = 'laporan-yuk-pilih-' . Str::slug($poll->title) . '-' . now('Asia/Jakarta')->format('Ymd-His') . '.csv';
+        /** @var User $actor */
+        $actor = Auth::guard('web')->user();
 
-        return response()->streamDownload(function () use ($poll, $calculated, $exportedAt) {
+        $poll->load(['choices', 'votes', 'creator:id,name']);
+        $calculated = $this->resultService->calculate($poll);
+        $now = now('Asia/Jakarta');
+        $reportCode = 'YP-' . str_pad((string) $poll->id, 4, '0', STR_PAD_LEFT) . '-' . $now->format('YmdHi');
+        $filename = 'Laporan-Hasil-' . Str::slug($poll->title) . '-' . $now->format('Ymd-His') . '.csv';
+
+        $leaders = collect($calculated['ranked_results'])
+            ->where('is_leading', true)
+            ->where('total_votes', '>', 0);
+
+        $outcomeSummary = 'Belum Ada Suara';
+        if ($leaders->isNotEmpty()) {
+            $leaderLabels = $leaders->pluck('label')->implode(' & ');
+            $outcomeSummary = ($leaders->count() > 1 ? 'Seri: ' : '') . $leaderLabels . ' (' . $leaders->first()['total_votes'] . ' suara)';
+        }
+
+        return response()->streamDownload(function () use ($poll, $calculated, $now, $reportCode, $actor, $outcomeSummary) {
             $out = fopen('php://output', 'w');
-            // UTF-8 BOM for clean display in Microsoft Excel
+            // UTF-8 BOM for proper Indonesian characters & Unicode block rendering in Excel
             fprintf($out, chr(0xEF).chr(0xBB).chr(0xBF));
 
-            fputcsv($out, ['LAPORAN HASIL JAJAK PENDAPAT — YUK_PILIH']);
-            fputcsv($out, ['Judul', $poll->title]);
-            fputcsv($out, ['Batas Waktu', $poll->deadline->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s') . ' WIB']);
-            fputcsv($out, ['Status', $poll->isEnded() ? 'Selesai' : 'Sedang Berjalan']);
-            fputcsv($out, ['Waktu Ekspor', $exportedAt]);
-            fputcsv($out, ['Total Suara Masuk', $calculated['total_votes']]);
+            $divider = ['============================================================'];
+
+            // Report Header
+            fputcsv($out, ['LAPORAN RESMI HASIL PEMUNGUTAN SUARA — YUK_PILIH']);
+            fputcsv($out, ['SMK Bina Mandiri Multimedia • Sistem Voting Anonim']);
+            fputcsv($out, $divider);
             fputcsv($out, []);
 
-            fputcsv($out, ['RINGKASAN POIN AKHIR']);
-            fputcsv($out, ['Pilihan', 'Total Poin', 'Total Suara', 'Persentase Poin (%)']);
-            foreach ($calculated['results'] as $row) {
+            // Section A: Poll Information
+            fputcsv($out, ['A. INFORMASI JAJAK PENDAPAT']);
+            fputcsv($out, ['Kode Laporan', $reportCode]);
+            fputcsv($out, ['Judul', $poll->title]);
+            fputcsv($out, ['Deskripsi', $poll->description ?: '-']);
+            fputcsv($out, ['Dibuat Oleh', $poll->creator->name ?? 'Administrator']);
+            fputcsv($out, ['Batas Waktu', $poll->deadline->copy()->setTimezone('Asia/Jakarta')->translatedFormat('d F Y, H:i') . ' WIB']);
+            fputcsv($out, ['Status Jajak Pendapat', $poll->isEnded() ? 'Selesai (Hasil Final)' : 'Sedang Berjalan (Hasil Sementara)']);
+            fputcsv($out, ['Waktu Cetak Laporan', $now->translatedFormat('d F Y, H:i:s') . ' WIB']);
+            fputcsv($out, ['Dicetak Oleh', $actor->name . ' (' . $actor->roleLabel() . ')']);
+            fputcsv($out, []);
+
+            // Section B: Participation Summary
+            fputcsv($out, ['B. RINGKASAN PARTISIPASI & HASIL']);
+            fputcsv($out, ['Indikator', 'Nilai', 'Keterangan']);
+            fputcsv($out, ['Total Suara Masuk', $calculated['total_votes'], 'Suara sah & anonim (1 akun = 1 suara)']);
+            fputcsv($out, ['Total Akun Terdaftar', $calculated['total_eligible_voters'], 'Seluruh pengguna aktif di sistem']);
+            fputcsv($out, ['Tingkat Partisipasi', number_format($calculated['participation_rate'], 1, '.', '') . '%', 'Rasio suara masuk terhadap total akun']);
+            fputcsv($out, ['Jumlah Opsi Pilihan', count($calculated['ranked_results']), 'Pilihan yang tersedia pada jajak pendapat']);
+            fputcsv($out, ['Hasil Teratas', $outcomeSummary, $poll->isEnded() ? 'Keputusan akhir pemungutan suara' : 'Posisi sementara hingga batas waktu']);
+            fputcsv($out, []);
+
+            // Section C: Detailed Ranked Voting Results
+            fputcsv($out, ['C. RINCIAN PEROLEHAN SUARA (BERDASARKAN PERINGKAT)']);
+            fputcsv($out, ['Peringkat', 'Opsi Pilihan', 'Jumlah Suara', 'Persentase (%)', 'Distribusi Visual', 'Status']);
+
+            foreach ($calculated['ranked_results'] as $row) {
+                $filled = (int) round(($row['percentage'] / 100) * 20);
+                $bar = str_repeat('█', $filled) . str_repeat('░', max(0, 20 - $filled));
+
                 fputcsv($out, [
+                    '#' . $row['rank'],
                     $row['label'],
-                    number_format($row['points'], 2, '.', ''),
                     $row['total_votes'],
-                    number_format($row['percentage'], 1, '.', ''),
+                    number_format($row['percentage'], 1, '.', '') . '%',
+                    $bar,
+                    $row['status'],
                 ]);
             }
 
+            // Total Footer Row
+            fputcsv($out, [
+                '',
+                'TOTAL KESELURUHAN',
+                $calculated['total_votes'],
+                $calculated['total_votes'] > 0 ? '100.0%' : '0.0%',
+                '',
+                $poll->isEnded() ? 'FINAL' : 'SEMENTARA',
+            ]);
             fputcsv($out, []);
-            fputcsv($out, ['RINCIAN PER DIVISI']);
 
-            $header = ['Divisi', 'Partisipasi (Suara/Anggota)', 'Status', 'Kontribusi Poin'];
-            foreach ($poll->choices as $choice) {
-                $header[] = 'Suara: ' . $choice->label;
-                $header[] = 'Poin: ' . $choice->label;
-            }
-            fputcsv($out, $header);
-
-            foreach ($calculated['division_breakdown'] as $div) {
-                $line = [
-                    $div['division_name'],
-                    $div['total_votes'] . '/' . $div['total_members'],
-                    $div['status'],
-                    number_format($div['point_contribution'], 2, '.', ''),
-                ];
-                foreach ($div['choices'] as $c) {
-                    $line[] = $c['votes'];
-                    $line[] = number_format($c['points'], 2, '.', '');
-                }
-                fputcsv($out, $line);
-            }
+            // Section D: Audit & Integrity Statement
+            fputcsv($out, ['D. CATATAN INTEGRITAS & PENGESAHAN']);
+            fputcsv($out, ['Kerahasiaan Suara', 'Laporan ini bersifat anonim. Identitas pemilih dan pilihannya tidak pernah disimpan atau ditampilkan dalam laporan hasil.']);
+            fputcsv($out, ['Integritas Data', 'Setiap akun hanya diizinkan memberikan 1 suara per jajak pendapat dengan penguncian unik di tingkat basis data.']);
+            fputcsv($out, ['Referensi Waktu', 'Seluruh waktu mengacu pada zona waktu server Asia/Jakarta (WIB).']);
+            fputcsv($out, []);
+            fputcsv($out, ['Mengetahui,', '', '', 'Penanggung Jawab,', '']);
+            fputcsv($out, []);
+            fputcsv($out, []);
+            fputcsv($out, ['( ________________________ )', '', '', '( ' . $actor->name . ' )', '']);
+            fputcsv($out, ['Panitia / Pimpinan', '', '', $actor->roleLabel(), '']);
 
             fclose($out);
         }, $filename, [

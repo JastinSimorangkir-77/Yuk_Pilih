@@ -31,7 +31,6 @@ class AuthController extends Controller
 
         /** @var User $user */
         $user = auth('api')->user();
-        $user->load('division:id,name');
 
         return response()->json([
             'message' => 'Login berhasil.',
@@ -46,7 +45,6 @@ class AuthController extends Controller
     {
         /** @var User $user */
         $user = auth('api')->user();
-        $user->load('division:id,name');
 
         return response()->json([
             'user' => $this->formatUser($user),
@@ -111,8 +109,6 @@ class AuthController extends Controller
             'is_default_password' => false,
         ]);
 
-        $user->load('division:id,name');
-
         return response()->json([
             'message' => 'Kata sandi berhasil diperbarui.',
             'user' => $this->formatUser($user),
@@ -129,11 +125,9 @@ class AuthController extends Controller
             'username' => $user->username,
             'name' => $user->name,
             'role' => $user->role,
-            'division_id' => $user->division_id,
-            'division' => $user->division ? [
-                'id' => $user->division->id,
-                'name' => $user->division->name,
-            ] : null,
+            'role_label' => $user->roleLabel(),
+            'is_super_admin' => $user->isSuperAdmin(),
+            'is_admin' => $user->isAdmin(),
             'is_default_password' => (bool) $user->is_default_password,
         ];
     }

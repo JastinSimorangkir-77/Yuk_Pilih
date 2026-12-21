@@ -59,7 +59,7 @@
                                     href="{{ route('admin.users') }}"
                                     class="px-3 py-1.5 rounded-lg text-sm font-medium transition-colors {{ request()->routeIs('admin.*') ? 'bg-[#F0FDFA] text-[#0F766E]' : 'text-[#4B5563] hover:text-[#111827] hover:bg-[#F3F4F6]' }}"
                                 >
-                                    Pengguna & Divisi
+                                    Kelola Pengguna
                                 </a>
                             @endif
                         </nav>
@@ -89,9 +89,7 @@
                             </span>
                             <div class="hidden sm:flex flex-col items-start leading-tight text-left">
                                 <span class="text-sm font-medium text-[#111827] max-w-[140px] truncate">{{ $navUser->name }}</span>
-                                <span class="text-[11px] text-[#6B7280]">
-                                    {{ $navUser->division->name ?? '-' }} • {{ $navUser->isAdmin() ? 'Admin' : 'Pemilih' }}
-                                </span>
+                                <span class="text-[11px] text-[#6B7280]">{{ $navUser->roleLabel() }}</span>
                             </div>
                             <svg class="w-4 h-4 text-[#9CA3AF]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                                 <polyline points="6 9 12 15 18 9"/>
@@ -106,7 +104,7 @@
                         >
                             <div class="px-3.5 py-2 border-b border-[#F3F4F6]">
                                 <p class="text-sm font-semibold text-[#111827] truncate">{{ $navUser->name }}</p>
-                                <p class="text-xs text-[#6B7280] truncate">{{ '@' . $navUser->username }} • {{ $navUser->division->name ?? '-' }}</p>
+                                <p class="text-xs text-[#6B7280] truncate">{{ '@' . $navUser->username }} • {{ $navUser->roleLabel() }}</p>
                             </div>
 
                             @if (! $navUser->is_default_password)
@@ -165,7 +163,7 @@
                     </a>
                     @if ($navUser->isAdmin())
                         <a href="{{ route('admin.users') }}" class="block px-3 py-2 rounded-lg text-sm font-medium {{ request()->routeIs('admin.*') ? 'bg-[#F0FDFA] text-[#0F766E]' : 'text-[#374151] hover:bg-[#F3F4F6]' }}">
-                            Pengguna & Divisi
+                            Kelola Pengguna
                         </a>
                         <a href="{{ route('polls.create') }}" class="block px-3 py-2 rounded-lg text-sm font-medium text-[#0F766E] hover:bg-[#F0FDFA]">
                             + Buat Jajak Pendapat
@@ -222,7 +220,7 @@
 
     <footer class="border-t border-[#E5E7EB] bg-white mt-12">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#6B7280]">
-            <span>Yuk_Pilih — Sistem Pemungutan Suara Anonim Berbasis Divisi</span>
+            <span>Yuk_Pilih — Sistem Pemungutan Suara Anonim</span>
             <span class="tabular-nums">SMK Bina Mandiri Multimedia 2026 • Waktu Server WIB (Asia/Jakarta)</span>
         </div>
     </footer>

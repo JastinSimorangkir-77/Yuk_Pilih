@@ -2,10 +2,8 @@
 
 namespace App\Services;
 
-use App\Models\Division;
 use App\Models\Poll;
 use App\Models\User;
-use Illuminate\Support\Collection;
 
 class PollResultService
 {
@@ -15,11 +13,8 @@ class PollResultService
     }
 
     /**
-     * Calculate anonymous, division-weighted results for a poll.
-     * Each division contributes at most 1 point per poll:
-     * - No votes => "Belum Ada Suara", 0 points
-     * - Single top choice => "Menang", 1 point to that choice
-     * - Tied top choices => "Seri", 1 point split equally among tied winners
+     * Calculate anonymous vote counts for a poll (no division weighting).
+     * Every voter has exactly 1 vote. Winner is determined by highest vote count.
      *
      * @return array<string, mixed>
      */
@@ -27,147 +22,103 @@ class PollResultService
     {
         $poll->loadMissing(['choices', 'votes']);
 
-        /** @var Collection<int, Division> $divisions */
-        $divisions = Division::query()
-            ->withCount(['users as total_members' => function ($query) {
-                $query->where('role', 'user');
-            }])
-            ->orderBy('name')
-            ->get();
-
         $choices = $poll->choices;
-        $choicePoints = [];
-        $choiceVoteCounts = [];
+        $totalVotes = $poll->votes->count();
+        $totalEligibleVoters = User::query()->where('role', 'user')->count();
+        // If admins also vote, include them cleanly so participation never exceeds 100%
+        $totalAccounts = User::query()->count();
+        $denominator = max($totalEligibleVoters, $totalVotes);
+        if ($totalVotes > $totalEligibleVoters) {
+            $denominator = $totalAccounts;
+        }
+        $participationRate = $denominator > 0
+            ? min(100, round(($totalVotes / $denominator) * 100, 1))
+            : 0.0;
 
+        $counts = [];
         foreach ($choices as $choice) {
-            $choicePoints[$choice->id] = 0.0;
-            $choiceVoteCounts[$choice->id] = 0;
+            $counts[$choice->id] = 0;
         }
-
-        // Aggregate votes by division_id and choice_id without exposing user identities
-        $voteCountsByDivision = [];
         foreach ($poll->votes as $vote) {
-            $divId = (int) $vote->division_id;
             $chId = (int) $vote->choice_id;
-            $voteCountsByDivision[$divId][$chId] = ($voteCountsByDivision[$divId][$chId] ?? 0) + 1;
-            if (array_key_exists($chId, $choiceVoteCounts)) {
-                $choiceVoteCounts[$chId]++;
+            if (array_key_exists($chId, $counts)) {
+                $counts[$chId]++;
             }
         }
 
-        $divisionBreakdown = [];
-        $totalPointsAllocated = 0.0;
-
-        foreach ($divisions as $division) {
-            $countsForDiv = $voteCountsByDivision[$division->id] ?? [];
-            $totalVotesInDiv = array_sum($countsForDiv);
-
-            $choiceDetails = [];
-            $maxVotes = 0;
-
-            foreach ($choices as $choice) {
-                $count = (int) ($countsForDiv[$choice->id] ?? 0);
-                if ($count > $maxVotes) {
-                    $maxVotes = $count;
+        $maxVotes = ! empty($counts) ? max($counts) : 0;
+        $leaderCount = 0;
+        if ($maxVotes > 0) {
+            foreach ($counts as $c) {
+                if ($c === $maxVotes) {
+                    $leaderCount++;
                 }
-                $choiceDetails[] = [
-                    'choice_id' => $choice->id,
-                    'label' => $choice->label,
-                    'votes' => $count,
-                    'points' => 0.0,
-                    'is_winner' => false,
-                ];
             }
-
-            if ($totalVotesInDiv === 0) {
-                $status = 'Belum Ada Suara';
-                $pointContribution = 0.0;
-                $winnerLabels = [];
-            } else {
-                $winnersIndexes = [];
-                foreach ($choiceDetails as $index => $detail) {
-                    if ($detail['votes'] === $maxVotes && $maxVotes > 0) {
-                        $winnersIndexes[] = $index;
-                    }
-                }
-
-                $winnerCount = count($winnersIndexes);
-                $pointPerWinner = round(1 / $winnerCount, 2);
-
-                if ($winnerCount === 1) {
-                    $status = 'Menang';
-                    $pointContribution = 1.0;
-                } else {
-                    $status = 'Seri';
-                    $pointContribution = $pointPerWinner;
-                }
-
-                $winnerLabels = [];
-                foreach ($winnersIndexes as $idx) {
-                    $choiceDetails[$idx]['is_winner'] = true;
-                    $choiceDetails[$idx]['points'] = $pointPerWinner;
-                    $winnerLabels[] = $choiceDetails[$idx]['label'];
-                    $choicePoints[$choiceDetails[$idx]['choice_id']] = round(
-                        ($choicePoints[$choiceDetails[$idx]['choice_id']] ?? 0.0) + $pointPerWinner,
-                        2
-                    );
-                }
-
-                $totalPointsAllocated = round($totalPointsAllocated + 1.0, 2);
-            }
-
-            $divisionBreakdown[] = [
-                'division_id' => $division->id,
-                'division_name' => $division->name,
-                'total_members' => (int) $division->total_members,
-                'total_votes' => $totalVotesInDiv,
-                'participation_label' => $division->name . ' • ' . $totalVotesInDiv . '/' . $division->total_members . ' suara',
-                'status' => $status,
-                'point_contribution' => $pointContribution,
-                'winners' => $winnerLabels,
-                'choices' => $choiceDetails,
-            ];
         }
 
-        $maxTotalPoints = count($divisions);
         $results = [];
         foreach ($choices as $choice) {
-            $pts = round($choicePoints[$choice->id] ?? 0.0, 2);
-            $percentage = $totalPointsAllocated > 0
-                ? round(($pts / $totalPointsAllocated) * 100, 1)
+            $voteCount = (int) ($counts[$choice->id] ?? 0);
+            $percentage = $totalVotes > 0
+                ? round(($voteCount / $totalVotes) * 100, 1)
                 : 0.0;
+
+            $isLeading = $maxVotes > 0 && $voteCount === $maxVotes;
+            $status = '—';
+            if ($isLeading) {
+                $status = $leaderCount > 1 ? 'Seri' : ($poll->isEnded() ? 'Pemenang' : 'Unggul');
+            }
 
             $results[] = [
                 'choice_id' => $choice->id,
                 'label' => $choice->label,
-                'points' => $pts,
-                'total_votes' => $choiceVoteCounts[$choice->id] ?? 0,
+                'total_votes' => $voteCount,
+                'votes' => $voteCount,
                 'percentage' => $percentage,
+                'is_leading' => $isLeading,
+                'is_tie' => $isLeading && $leaderCount > 1,
+                'status' => $status,
             ];
         }
 
-        // Sort copy by points desc for summary winner insight (keep original choice order in results)
-        $highestPoints = ! empty($results) ? max(array_column($results, 'points')) : 0.0;
-        $leadingChoiceIds = [];
-        if ($highestPoints > 0) {
-            foreach ($results as $row) {
-                if ($row['points'] === $highestPoints) {
-                    $leadingChoiceIds[] = $row['choice_id'];
-                }
+        // Compute competition ranking (1, 1, 3) for clean reporting
+        $sorted = $results;
+        usort($sorted, function (array $a, array $b) {
+            if ($b['total_votes'] !== $a['total_votes']) {
+                return $b['total_votes'] <=> $a['total_votes'];
             }
-        }
 
+            return strcmp($a['label'], $b['label']);
+        });
+
+        $rank = 0;
+        $prevVotes = null;
+        foreach ($sorted as $index => &$row) {
+            if ($prevVotes === null || $row['total_votes'] !== $prevVotes) {
+                $rank = $index + 1;
+                $prevVotes = $row['total_votes'];
+            }
+            $row['rank'] = $rank;
+        }
+        unset($row);
+
+        $rankMap = [];
+        foreach ($sorted as $row) {
+            $rankMap[$row['choice_id']] = $row['rank'];
+        }
         foreach ($results as &$row) {
-            $row['is_leading'] = in_array($row['choice_id'], $leadingChoiceIds, true);
+            $row['rank'] = $rankMap[$row['choice_id']] ?? 1;
         }
         unset($row);
 
         return [
-            'total_votes' => $poll->votes->count(),
-            'total_divisions' => $maxTotalPoints,
-            'total_points_allocated' => $totalPointsAllocated,
+            'total_votes' => $totalVotes,
+            'total_eligible_voters' => $totalAccounts,
+            'participation_rate' => $participationRate,
+            'is_tie' => $leaderCount > 1,
+            'max_votes' => $maxVotes,
             'results' => $results,
-            'division_breakdown' => $divisionBreakdown,
+            'ranked_results' => $sorted,
         ];
     }
 
@@ -176,7 +127,7 @@ class PollResultService
      *
      * @return array<string, mixed>
      */
-    public function formatPoll(Poll $poll, User $user, bool $includeBreakdown = false): array
+    public function formatPoll(Poll $poll, User $user, bool $includeResults = false): array
     {
         $poll->loadMissing(['choices', 'creator:id,username,name']);
 
@@ -207,17 +158,18 @@ class PollResultService
             'total_votes' => $canViewResults ? $poll->votes()->count() : null,
         ];
 
-        if ($includeBreakdown) {
+        if ($includeResults) {
             if ($canViewResults) {
                 $calculated = $this->calculate($poll);
                 $payload['results'] = $calculated['results'];
-                $payload['division_breakdown'] = $calculated['division_breakdown'];
-                $payload['total_points_allocated'] = $calculated['total_points_allocated'];
-                $payload['total_divisions'] = $calculated['total_divisions'];
+                $payload['ranked_results'] = $calculated['ranked_results'];
                 $payload['total_votes'] = $calculated['total_votes'];
+                $payload['total_eligible_voters'] = $calculated['total_eligible_voters'];
+                $payload['participation_rate'] = $calculated['participation_rate'];
+                $payload['is_tie'] = $calculated['is_tie'];
             } else {
                 $payload['results'] = null;
-                $payload['division_breakdown'] = null;
+                $payload['ranked_results'] = null;
             }
         }
 

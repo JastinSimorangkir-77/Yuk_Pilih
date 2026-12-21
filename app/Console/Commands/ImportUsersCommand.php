@@ -2,7 +2,6 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Division;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
@@ -11,7 +10,7 @@ class ImportUsersCommand extends Command
 {
     protected $signature = 'import:users {file=users.csv : Path file CSV pengguna}';
 
-    protected $description = 'Impor data pengguna dan divisi dari file CSV secara idempoten';
+    protected $description = 'Impor data pengguna dari file CSV secara idempoten';
 
     public function handle(): int
     {
@@ -39,15 +38,13 @@ class ImportUsersCommand extends Command
             return self::FAILURE;
         }
 
-        // Normalize header names and strip UTF-8 BOM if present
         $header = array_map(function ($col) {
             $col = preg_replace('/^\xEF\xBB\xBF/', '', (string) $col);
 
             return strtolower(trim($col));
         }, $rawHeader);
 
-        $requiredColumns = ['username', 'name', 'division', 'password'];
-        foreach ($requiredColumns as $required) {
+        foreach (['username', 'name', 'password'] as $required) {
             if (! in_array($required, $header, true)) {
                 fclose($handle);
                 $this->error("Kolom wajib tidak ditemukan pada CSV: {$required}");
@@ -64,7 +61,6 @@ class ImportUsersCommand extends Command
         while (($row = fgetcsv($handle)) !== false) {
             $line++;
 
-            // Skip blank lines
             if ($row === [null] || count(array_filter($row, fn ($v) => trim((string) $v) !== '')) === 0) {
                 continue;
             }
@@ -78,27 +74,25 @@ class ImportUsersCommand extends Command
             $data = array_combine($header, array_map(fn ($v) => trim((string) $v), $row));
             $username = $data['username'];
             $name = $data['name'];
-            $divisionName = $data['division'];
             $password = $data['password'];
             $role = strtolower($data['role'] ?? 'user');
             if (! in_array($role, ['admin', 'user'], true)) {
                 $role = 'user';
             }
 
-            if ($username === '' || $name === '' || $divisionName === '' || $password === '') {
+            if ($username === '' || $name === '' || $password === '') {
                 $this->warn("Baris {$line} dilewati: data wajib tidak lengkap.");
                 $skipped++;
                 continue;
             }
 
-            $division = Division::firstOrCreate(['name' => $divisionName]);
             $existing = User::where('username', $username)->first();
 
             if (! $existing) {
                 User::create([
                     'username' => $username,
                     'name' => $name,
-                    'division_id' => $division->id,
+                    'division_id' => null,
                     'role' => $role,
                     'password' => Hash::make($password),
                     'is_default_password' => true,
@@ -107,14 +101,16 @@ class ImportUsersCommand extends Command
                 continue;
             }
 
-            $needsUpdate = $existing->name !== $name
-                || (int) $existing->division_id !== (int) $division->id
-                || $existing->role !== $role;
+            if ($existing->isSuperAdmin()) {
+                $skipped++;
+                continue;
+            }
+
+            $needsUpdate = $existing->name !== $name || $existing->role !== $role;
 
             if ($needsUpdate) {
                 $existing->update([
                     'name' => $name,
-                    'division_id' => $division->id,
                     'role' => $role,
                 ]);
                 $updated++;

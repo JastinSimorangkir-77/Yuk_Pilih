@@ -21,7 +21,12 @@ class EnsureRole
             return redirect()->route('login');
         }
 
-        if (! in_array($user->role, $roles, true)) {
+        $allowed = $roles;
+        if (in_array('admin', $roles, true) && ! in_array('super_admin', $allowed, true)) {
+            $allowed[] = 'super_admin';
+        }
+
+        if (! in_array($user->role, $allowed, true)) {
             if ($isApi) {
                 return response()->json([
                     'message' => 'Anda tidak memiliki izin untuk mengakses tindakan ini.',

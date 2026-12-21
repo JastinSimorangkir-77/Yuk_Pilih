@@ -1,35 +1,35 @@
 @extends('layouts.app')
 
-@section('title', 'Pengguna & Divisi')
+@section('title', 'Kelola Pengguna')
 
 @section('content')
-<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8" x-data="{ showAddUser: {{ $errors->hasAny(['username', 'name', 'division_id', 'password']) ? 'true' : 'false' }}, showAddDivision: {{ $errors->has('name') && ! $errors->has('username') ? 'true' : 'false' }}, showImportCsv: {{ $errors->has('csv_file') ? 'true' : 'false' }} }">
+@php
+    $actor = auth('web')->user();
+@endphp
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8" x-data="{ showAddUser: {{ $errors->hasAny(['username', 'name', 'password', 'role']) ? 'true' : 'false' }}, showImportCsv: {{ $errors->has('csv_file') ? 'true' : 'false' }} }">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
-            <h1 class="text-2xl font-bold tracking-tight text-[#111827]">Pengguna & Divisi</h1>
+            <h1 class="text-2xl font-bold tracking-tight text-[#111827]">Kelola Pengguna</h1>
             <p class="mt-1 text-sm text-[#4B5563]">
-                Kelola daftar divisi serta akun pemilih untuk sistem pemungutan suara Yuk_Pilih.
+                @if ($actor->isSuperAdmin())
+                    Sebagai Super Admin, Anda dapat menambahkan akun <strong class="text-[#111827]">Pemilih</strong> maupun <strong class="text-[#111827]">Admin</strong>.
+                @else
+                    Tambahkan dan kelola akun pemilih. Penambahan akun Admin hanya dapat dilakukan oleh <strong class="text-[#111827]">Super Admin</strong>.
+                @endif
             </p>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
             <button
                 type="button"
-                @click="showImportCsv = !showImportCsv; showAddDivision = false; showAddUser = false"
+                @click="showImportCsv = !showImportCsv; showAddUser = false"
                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] border border-[#CCFBF1] transition-colors cursor-pointer"
             >
                 Impor CSV
             </button>
             <button
                 type="button"
-                @click="showAddDivision = !showAddDivision; showAddUser = false; showImportCsv = false"
-                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-[#374151] bg-white hover:bg-[#F3F4F6] border border-[#D1D5DB] transition-colors cursor-pointer"
-            >
-                + Divisi baru
-            </button>
-            <button
-                type="button"
-                @click="showAddUser = !showAddUser; showAddDivision = false; showImportCsv = false"
+                @click="showAddUser = !showAddUser; showImportCsv = false"
                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] shadow-xs transition-colors cursor-pointer"
             >
                 + Tambah pengguna
@@ -43,7 +43,7 @@
             <div>
                 <h2 class="text-sm font-semibold text-[#111827]">Impor Pengguna dari File CSV</h2>
                 <p class="text-xs text-[#6B7280] mt-0.5">
-                    Proses bersifat idempoten (aman diunggah ulang tanpa membuat duplikat). Kolom wajib: <code class="text-[#111827]">username, name, division, password</code> (opsional: <code class="text-[#111827]">role</code>).
+                    Proses bersifat idempoten (aman diunggah ulang tanpa duplikat). Kolom wajib: <code class="text-[#111827]">username, name, password</code> (opsional: <code class="text-[#111827]">role</code>).
                 </p>
             </div>
             <a href="{{ route('admin.users.template') }}" class="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] hover:text-[#115E59] shrink-0">
@@ -72,40 +72,16 @@
         </form>
     </div>
 
-    {{-- Form: Add Division --}}
-    <div x-show="showAddDivision" x-cloak class="bg-white border border-[#E5E7EB] rounded-xl shadow-xs p-5 mb-6">
-        <h2 class="text-sm font-semibold text-[#111827] mb-3">Tambah divisi baru</h2>
-        <form method="POST" action="{{ route('admin.divisions.store') }}" class="flex flex-col sm:flex-row gap-3">
-            @csrf
-            <div class="flex-1">
-                <input
-                    type="text"
-                    name="name"
-                    required
-                    placeholder="Contoh: Humas, Keuangan, Multimedia"
-                    class="w-full px-3.5 py-2 text-sm rounded-lg border border-[#D1D5DB] bg-white text-[#111827] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]"
-                >
-                @error('name')
-                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
-                @enderror
-            </div>
-            <div class="flex items-center gap-2">
-                <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] cursor-pointer">Simpan</button>
-                <button type="button" @click="showAddDivision = false" class="px-3.5 py-2 rounded-lg text-sm font-medium text-[#4B5563] hover:bg-[#F3F4F6] border border-[#E5E7EB] cursor-pointer">Batal</button>
-            </div>
-        </form>
-    </div>
-
     {{-- Form: Add User --}}
     <div x-show="showAddUser" x-cloak class="bg-white border border-[#E5E7EB] rounded-xl shadow-xs p-5 sm:p-6 mb-6">
         <h2 class="text-sm font-semibold text-[#111827] mb-1">Tambah akun pengguna baru</h2>
         <p class="text-xs text-[#6B7280] mb-4">Akun baru otomatis ditandai wajib mengganti kata sandi saat pertama kali masuk.</p>
 
-        <form method="POST" action="{{ route('admin.users.store') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <form method="POST" action="{{ route('admin.users.store') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             @csrf
             <div>
                 <label class="block text-xs font-medium text-[#374151] mb-1">Username</label>
-                <input type="text" name="username" value="{{ old('username') }}" required placeholder="contoh: user_humas1" class="w-full px-3 py-2 text-sm rounded-lg border border-[#D1D5DB] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]">
+                <input type="text" name="username" value="{{ old('username') }}" required placeholder="contoh: pemilih_5" class="w-full px-3 py-2 text-sm rounded-lg border border-[#D1D5DB] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]">
                 @error('username') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
 
@@ -116,21 +92,14 @@
             </div>
 
             <div>
-                <label class="block text-xs font-medium text-[#374151] mb-1">Divisi</label>
-                <select name="division_id" required class="w-full px-3 py-2 text-sm rounded-lg border border-[#D1D5DB] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]">
-                    @foreach ($divisions as $div)
-                        <option value="{{ $div->id }}" @selected(old('division_id') == $div->id)>{{ $div->name }}</option>
-                    @endforeach
-                </select>
-                @error('division_id') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-            </div>
-
-            <div>
                 <label class="block text-xs font-medium text-[#374151] mb-1">Peran</label>
                 <select name="role" required class="w-full px-3 py-2 text-sm rounded-lg border border-[#D1D5DB] bg-white focus:outline-none focus:ring-2 focus:ring-[#0F766E]/20 focus:border-[#0F766E]">
-                    <option value="user" @selected(old('role') === 'user')>Pemilih (User)</option>
-                    <option value="admin" @selected(old('role') === 'admin')>Administrator</option>
+                    <option value="user" @selected(old('role', 'user') === 'user')>Pemilih (User)</option>
+                    @if ($actor->isSuperAdmin())
+                        <option value="admin" @selected(old('role') === 'admin')>Administrator</option>
+                    @endif
                 </select>
+                @error('role') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
 
             <div>
@@ -139,25 +108,31 @@
                 @error('password') <p class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
             </div>
 
-            <div class="flex items-end gap-2">
-                <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] cursor-pointer">Simpan akun</button>
+            <div class="sm:col-span-2 lg:col-span-4 flex items-center justify-end gap-2 pt-2 border-t border-[#F3F4F6]">
                 <button type="button" @click="showAddUser = false" class="px-3.5 py-2 rounded-lg text-sm font-medium text-[#4B5563] hover:bg-[#F3F4F6] border border-[#E5E7EB] cursor-pointer">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] cursor-pointer">Simpan akun</button>
             </div>
         </form>
     </div>
 
-    {{-- Division Summary Pills --}}
+    {{-- Role Filter Pills --}}
     <div class="flex flex-wrap gap-2 mb-5">
-        <a href="{{ route('admin.users', array_filter(['search' => $search])) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ !$selectedDivisionId ? 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]' : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]' }}">
-            <span>Semua Divisi</span>
-            <span class="tabular-nums text-[11px]">({{ $divisions->sum('users_count') }})</span>
+        <a href="{{ route('admin.users', array_filter(['search' => $search])) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ !$roleFilter ? 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]' : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]' }}">
+            <span>Semua</span>
+            <span class="tabular-nums text-[11px]">({{ $counts['all'] }})</span>
         </a>
-        @foreach ($divisions as $div)
-            <a href="{{ route('admin.users', array_filter(['division_id' => $div->id, 'search' => $search])) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ (string) $selectedDivisionId === (string) $div->id ? 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]' : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]' }}">
-                <span>{{ $div->name }}</span>
-                <span class="tabular-nums text-[11px]">({{ $div->users_count }})</span>
-            </a>
-        @endforeach
+        <a href="{{ route('admin.users', array_filter(['role' => 'user', 'search' => $search])) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ $roleFilter === 'user' ? 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]' : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]' }}">
+            <span>Pemilih</span>
+            <span class="tabular-nums text-[11px]">({{ $counts['user'] }})</span>
+        </a>
+        <a href="{{ route('admin.users', array_filter(['role' => 'admin', 'search' => $search])) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ $roleFilter === 'admin' ? 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]' : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]' }}">
+            <span>Admin</span>
+            <span class="tabular-nums text-[11px]">({{ $counts['admin'] }})</span>
+        </a>
+        <a href="{{ route('admin.users', array_filter(['role' => 'super_admin', 'search' => $search])) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors {{ $roleFilter === 'super_admin' ? 'bg-[#F0FDFA] text-[#0F766E] border-[#CCFBF1]' : 'bg-white text-[#4B5563] border-[#E5E7EB] hover:bg-[#F9FAFB]' }}">
+            <span>Super Admin</span>
+            <span class="tabular-nums text-[11px]">({{ $counts['super_admin'] }})</span>
+        </a>
     </div>
 
     {{-- Search + Users Table --}}
@@ -165,8 +140,8 @@
         <div class="p-4 border-b border-[#E5E7EB] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span class="text-sm font-semibold text-[#111827] tabular-nums">{{ $users->count() }} akun ditemukan</span>
             <form method="GET" action="{{ route('admin.users') }}" class="flex items-center gap-2">
-                @if ($selectedDivisionId)
-                    <input type="hidden" name="division_id" value="{{ $selectedDivisionId }}">
+                @if ($roleFilter)
+                    <input type="hidden" name="role" value="{{ $roleFilter }}">
                 @endif
                 <input
                     type="search"
@@ -184,7 +159,6 @@
                 <thead class="bg-[#F9FAFB] border-b border-[#E5E7EB] text-xs font-semibold text-[#4B5563]">
                     <tr>
                         <th class="px-5 py-3">Pengguna</th>
-                        <th class="px-5 py-3">Divisi</th>
                         <th class="px-5 py-3">Peran</th>
                         <th class="px-5 py-3">Status Sandi</th>
                         <th class="px-5 py-3 text-right">Aksi</th>
@@ -192,17 +166,21 @@
                 </thead>
                 <tbody class="divide-y divide-[#E5E7EB]">
                     @forelse ($users as $u)
+                        @php
+                            $canManageTarget = ! $u->isSuperAdmin() && (! $u->isAdmin() || $actor->isSuperAdmin());
+                        @endphp
                         <tr class="hover:bg-[#F9FAFB]/60 transition-colors">
                             <td class="px-5 py-3.5">
                                 <span class="block font-medium text-[#111827]">{{ $u->name }}</span>
                                 <span class="block text-xs text-[#6B7280]">{{ '@' . $u->username }}</span>
                             </td>
-                            <td class="px-5 py-3.5 text-[#374151]">{{ $u->division->name ?? '-' }}</td>
                             <td class="px-5 py-3.5">
-                                @if ($u->isAdmin())
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-[#F0FDFA] text-[#0F766E] ring-1 ring-[#CCFBF1]">Admin</span>
+                                @if ($u->isSuperAdmin())
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-900 text-white">Super Admin</span>
+                                @elseif ($u->isAdmin())
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#F0FDFA] text-[#0F766E] ring-1 ring-[#CCFBF1]">Admin</span>
                                 @else
-                                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 ring-1 ring-slate-200">Pemilih</span>
+                                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 ring-1 ring-slate-200">Pemilih</span>
                                 @endif
                             </td>
                             <td class="px-5 py-3.5">
@@ -213,28 +191,32 @@
                                 @endif
                             </td>
                             <td class="px-5 py-3.5 text-right whitespace-nowrap">
-                                <div class="inline-flex items-center gap-2">
-                                    <form method="POST" action="{{ route('admin.users.reset', $u->id) }}" onsubmit="return confirm('Reset kata sandi {{ $u->username }} ke default (123456)?')">
-                                        @csrf
-                                        <button type="submit" class="px-2.5 py-1 rounded-md text-xs font-medium text-[#374151] hover:bg-[#F3F4F6] border border-[#E5E7EB] cursor-pointer">
-                                            Reset sandi
-                                        </button>
-                                    </form>
-                                    @if ($u->id !== auth('web')->id())
-                                        <form method="POST" action="{{ route('admin.users.destroy', $u->id) }}" onsubmit="return confirm('Hapus akun {{ $u->username }} secara permanen?')">
+                                @if ($canManageTarget)
+                                    <div class="inline-flex items-center gap-2">
+                                        <form method="POST" action="{{ route('admin.users.reset', $u->id) }}" onsubmit="return confirm('Reset kata sandi {{ $u->username }} ke default (123456)?')">
                                             @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="px-2.5 py-1 rounded-md text-xs font-medium text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer">
-                                                Hapus
+                                            <button type="submit" class="px-2.5 py-1 rounded-md text-xs font-medium text-[#374151] hover:bg-[#F3F4F6] border border-[#E5E7EB] cursor-pointer">
+                                                Reset sandi
                                             </button>
                                         </form>
-                                    @endif
-                                </div>
+                                        @if ($u->id !== $actor->id)
+                                            <form method="POST" action="{{ route('admin.users.destroy', $u->id) }}" onsubmit="return confirm('Hapus akun {{ $u->username }} secara permanen?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="px-2.5 py-1 rounded-md text-xs font-medium text-red-600 hover:bg-red-50 border border-red-200 cursor-pointer">
+                                                    Hapus
+                                                </button>
+                                            </form>
+                                        @endif
+                                    </div>
+                                @else
+                                    <span class="text-xs text-[#9CA3AF]">Terproteksi</span>
+                                @endif
                             </td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="px-5 py-8 text-center text-sm text-[#6B7280]">Tidak ada pengguna yang cocok dengan filter.</td>
+                            <td colspan="4" class="px-5 py-8 text-center text-sm text-[#6B7280]">Tidak ada pengguna yang cocok dengan filter.</td>
                         </tr>
                     @endforelse
                 </tbody>
