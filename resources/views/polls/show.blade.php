@@ -176,6 +176,33 @@
 
     {{-- Results Section --}}
     @if ($canViewResults && $calculated)
+        @php
+            $leaders = collect($calculated['results'])->where('is_leading', true)->where('points', '>', 0)->values();
+            $totalEligibleMembers = collect($calculated['division_breakdown'])->sum('total_members');
+            $participationPct = $totalEligibleMembers > 0
+                ? min(100, round(($calculated['total_votes'] / $totalEligibleMembers) * 100, 1))
+                : 0;
+        @endphp
+
+        @if ($isEnded && $leaders->isNotEmpty())
+            <div class="bg-white border border-emerald-200 rounded-xl shadow-xs p-5 mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 mb-1.5">
+                        {{ $leaders->count() > 1 ? 'Hasil akhir seri' : 'Pemenang akhir' }}
+                    </span>
+                    <p class="text-base font-bold text-[#111827]">
+                        {{ $leaders->pluck('label')->implode(' & ') }}
+                    </p>
+                </div>
+                <div class="sm:text-right shrink-0 tabular-nums">
+                    <span class="block text-xs text-[#6B7280]">Perolehan poin</span>
+                    <span class="text-xl font-bold text-[#0F766E]">
+                        {{ rtrim(rtrim(number_format($leaders->first()['points'], 2, '.', ''), '0'), '.') }} poin
+                    </span>
+                </div>
+            </div>
+        @endif
+
         {{-- Summary Bar Chart --}}
         <div class="bg-white border border-[#E5E7EB] rounded-xl shadow-sm p-6 sm:p-7 mb-6">
             <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-5">
@@ -226,9 +253,17 @@
                 @endforeach
             </div>
 
-            {{-- Participation Pills --}}
+            {{-- Participation Pills & Overall Bar --}}
             <div class="mt-6 pt-5 border-t border-[#E5E7EB]">
-                <span class="block text-xs font-medium text-[#6B7280] mb-2.5">Tingkat partisipasi per divisi</span>
+                <div class="flex items-center justify-between text-xs mb-2">
+                    <span class="font-medium text-[#6B7280]">Tingkat partisipasi per divisi</span>
+                    <span class="tabular-nums text-[#374151] font-medium">
+                        Total: {{ $calculated['total_votes'] }}/{{ $totalEligibleMembers }} pemilih ({{ $participationPct }}%)
+                    </span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-[#F3F4F6] overflow-hidden mb-3">
+                    <div class="h-full rounded-full bg-[#0F766E]/80 transition-all duration-500" style="width: {{ $participationPct }}%"></div>
+                </div>
                 <div class="flex flex-wrap gap-2">
                     @foreach ($calculated['division_breakdown'] as $div)
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium tabular-nums bg-[#F9FAFB] text-[#374151] border border-[#E5E7EB]">

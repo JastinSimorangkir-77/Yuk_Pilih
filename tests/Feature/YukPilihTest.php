@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Vote;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Artisan;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Tests\TestCase;
@@ -285,5 +286,30 @@ class YukPilihTest extends TestCase
             ->assertOk();
 
         $this->assertStringContainsString('text/csv', (string) $export->headers->get('Content-Type'));
+    }
+
+    public function test_admin_web_csv_import_and_template_download(): void
+    {
+        $admin = User::where('username', 'admin')->firstOrFail();
+
+        $template = $this->actingAs($admin, 'web')
+            ->get(route('admin.users.template'))
+            ->assertOk();
+        $this->assertStringContainsString('text/csv', (string) $template->headers->get('Content-Type'));
+
+        $csvContent = implode("\n", [
+            'username,name,division,password,role',
+            'web_csv_1,Dina Kartika,Humas,rahasia123,user',
+        ]);
+        $file = UploadedFile::fake()->createWithContent('import.csv', $csvContent);
+
+        $beforeCount = User::count();
+
+        $this->actingAs($admin, 'web')
+            ->post(route('admin.users.import'), ['csv_file' => $file])
+            ->assertRedirect();
+
+        $this->assertEquals($beforeCount + 1, User::count());
+        $this->assertTrue(User::where('username', 'web_csv_1')->firstOrFail()->is_default_password);
     }
 }

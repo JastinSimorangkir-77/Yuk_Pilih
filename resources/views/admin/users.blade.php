@@ -3,7 +3,7 @@
 @section('title', 'Pengguna & Divisi')
 
 @section('content')
-<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8" x-data="{ showAddUser: {{ $errors->hasAny(['username', 'name', 'division_id', 'password']) ? 'true' : 'false' }}, showAddDivision: {{ $errors->has('name') && ! $errors->has('username') ? 'true' : 'false' }} }">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 py-8" x-data="{ showAddUser: {{ $errors->hasAny(['username', 'name', 'division_id', 'password']) ? 'true' : 'false' }}, showAddDivision: {{ $errors->has('name') && ! $errors->has('username') ? 'true' : 'false' }}, showImportCsv: {{ $errors->has('csv_file') ? 'true' : 'false' }} }">
     <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
         <div>
             <h1 class="text-2xl font-bold tracking-tight text-[#111827]">Pengguna & Divisi</h1>
@@ -15,19 +15,61 @@
         <div class="flex flex-wrap items-center gap-2">
             <button
                 type="button"
-                @click="showAddDivision = !showAddDivision; showAddUser = false"
+                @click="showImportCsv = !showImportCsv; showAddDivision = false; showAddUser = false"
+                class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-[#0F766E] bg-[#F0FDFA] hover:bg-[#CCFBF1] border border-[#CCFBF1] transition-colors cursor-pointer"
+            >
+                Impor CSV
+            </button>
+            <button
+                type="button"
+                @click="showAddDivision = !showAddDivision; showAddUser = false; showImportCsv = false"
                 class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-[#374151] bg-white hover:bg-[#F3F4F6] border border-[#D1D5DB] transition-colors cursor-pointer"
             >
                 + Divisi baru
             </button>
             <button
                 type="button"
-                @click="showAddUser = !showAddUser; showAddDivision = false"
+                @click="showAddUser = !showAddUser; showAddDivision = false; showImportCsv = false"
                 class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] shadow-xs transition-colors cursor-pointer"
             >
                 + Tambah pengguna
             </button>
         </div>
+    </div>
+
+    {{-- Form: Import Users CSV --}}
+    <div x-show="showImportCsv" x-cloak class="bg-white border border-[#E5E7EB] rounded-xl shadow-xs p-5 sm:p-6 mb-6">
+        <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-2 mb-3">
+            <div>
+                <h2 class="text-sm font-semibold text-[#111827]">Impor Pengguna dari File CSV</h2>
+                <p class="text-xs text-[#6B7280] mt-0.5">
+                    Proses bersifat idempoten (aman diunggah ulang tanpa membuat duplikat). Kolom wajib: <code class="text-[#111827]">username, name, division, password</code> (opsional: <code class="text-[#111827]">role</code>).
+                </p>
+            </div>
+            <a href="{{ route('admin.users.template') }}" class="inline-flex items-center gap-1.5 text-xs font-medium text-[#0F766E] hover:text-[#115E59] shrink-0">
+                Unduh template CSV
+            </a>
+        </div>
+
+        <form method="POST" action="{{ route('admin.users.import') }}" enctype="multipart/form-data" class="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+            @csrf
+            <div class="flex-1 w-full">
+                <input
+                    type="file"
+                    name="csv_file"
+                    accept=".csv,.txt"
+                    required
+                    class="block w-full text-sm text-[#4B5563] file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#F0FDFA] file:text-[#0F766E] hover:file:bg-[#CCFBF1] border border-[#D1D5DB] rounded-lg cursor-pointer"
+                >
+                @error('csv_file')
+                    <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                @enderror
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="submit" class="px-4 py-2 rounded-lg text-sm font-semibold text-white bg-[#0F766E] hover:bg-[#115E59] cursor-pointer">Unggah & Impor</button>
+                <button type="button" @click="showImportCsv = false" class="px-3.5 py-2 rounded-lg text-sm font-medium text-[#4B5563] hover:bg-[#F3F4F6] border border-[#E5E7EB] cursor-pointer">Batal</button>
+            </div>
+        </form>
     </div>
 
     {{-- Form: Add Division --}}

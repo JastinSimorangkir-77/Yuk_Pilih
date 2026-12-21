@@ -37,6 +37,8 @@ Route::middleware('auth:web')->group(function () {
 
             Route::get('/admin/users', [AdminController::class, 'users'])->name('admin.users');
             Route::post('/admin/users', [AdminController::class, 'storeUser'])->name('admin.users.store');
+            Route::post('/admin/users/import', [AdminController::class, 'importUsersCsv'])->name('admin.users.import');
+            Route::get('/admin/users/template-csv', [AdminController::class, 'downloadCsvTemplate'])->name('admin.users.template');
             Route::post('/admin/users/{user}/reset-password', [AdminController::class, 'resetUserPassword'])->name('admin.users.reset');
             Route::delete('/admin/users/{user}', [AdminController::class, 'destroyUser'])->name('admin.users.destroy');
             Route::post('/admin/divisions', [AdminController::class, 'storeDivision'])->name('admin.divisions.store');
