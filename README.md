@@ -1,4 +1,4 @@
-# Yuk_Pilih — Sistem Pemungutan Suara Anonim
+# YukPilih — Sistem Pemungutan Suara Anonim
 
 Aplikasi web dan REST API **Yuk_Pilih** untuk **Modul C (Sisi Server) LKS Internal SMK Bina Mandiri Multimedia 2026**. Dibangun dengan **Laravel 12**, **JWT Auth** (`php-open-source-saver/jwt-auth`), dan **MySQL** untuk menyelenggarakan jajak pendapat yang terbuka bagi seluruh pengguna dari divisi mana pun, dengan tetap menjaga kerahasiaan pilihan setiap pemilih.
 
